@@ -84,7 +84,7 @@ export function HubPanel({ hub, profile, session, back, start, setProfile, clear
         {hub === 'daily' && <time dateTime={daily.day}>{daily.day} UTC</time>}
         <h3>{task.name}</h3>
         <p>{task.objective}</p>
-        <div className="task-meta"><span>{task.difficulty}</span><span>{task.seconds ? `${task.seconds}s` : 'Untimed'}</span>
+        <div className="task-meta"><span>{task.difficulty}</span><span>+{task.reward} XP on first clear</span><span>{task.seconds ? `${task.seconds}s` : 'Untimed'}</span>
           {personal && <b>Best {personal.score} pts{personal.cleared ? ' ✓' : ''}</b>}</div>
         <button className="action" onClick={() => start(hub === 'daily' ? dailyChallenge() : { challenge: chosen, seed: 89173 + challengeIds.indexOf(chosen) * 193 })}>
           Start {hub === 'daily' ? 'daily' : 'challenge'} <span aria-hidden="true">→</span>
@@ -113,7 +113,7 @@ export function HubPanel({ hub, profile, session, back, start, setProfile, clear
       </div>
     </>}
     {hub === 'stats' && <>
-      <div className="task-card"><h3>{rank[0]}</h3><p>{profile.xp} career XP · {profile.achievements.length}/{Object.keys(achievementNames).length} achievements</p>
+      <div className="task-card"><h3 className="career-rank"><span aria-hidden="true">◆</span> {rank[0]}</h3><p>{profile.xp} career XP · {profile.achievements.length}/{Object.keys(achievementNames).length} achievements</p>
         <dl className="profile-stats">
           {[['Matches', profile.stats.matches], ['Wins', profile.stats.wins], ['Best turf', `${profile.stats.territory.toFixed(1)}%`],
             ['Captured tiles', profile.stats.captured], ['Potholes', profile.stats.potholeRepairs], ['Structures broken', profile.stats.destroyed],
@@ -126,7 +126,7 @@ export function HubPanel({ hub, profile, session, back, start, setProfile, clear
         </dl>
       </div>
       <details><summary>Achievements</summary><ul className="records-list">{Object.entries(achievementNames).map(([id, [title, info]]) => <li key={id}>
-        <b>{profile.achievements.some(value => value === id) ? '✓ ' : ''}{title}</b><span>{info}</span></li>)}</ul></details>
+        <b>{profile.achievements.some(value => value === id) ? '✦ ' : '◇ '}{title}</b><span>{info}</span></li>)}</ul></details>
       <details><summary>Secret clues · {profile.secrets.length}/{secretIds.length}</summary>
         <ul className="records-list">{secretIds.map(id => <li key={id}><b>{profile.secrets.includes(id) ? secrets[id].name : 'Undiscovered'}</b>
           <span>{secrets[id].hint}</span></li>)}</ul></details>
@@ -159,6 +159,15 @@ export function ChallengeHud({ result, finish }: { result: ChallengeResult; fini
   </section>
 }
 
+export function resultTitle(score: Score) {
+  const winner = score.standings[0]?.id === 1
+  if (winner && score.bestCombo >= 4) return 'Grout Bhagwan'
+  if (winner) return 'Certified Thekedaar'
+  if (score.repairs >= 3) return 'Unexpected Civil Engineer'
+  if (score.captured >= 20) return 'Generational Fumble'
+  return 'Engineering Failed Successfully'
+}
+
 export function ShareResults({ score, name }: { score: Score; name: string }) {
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
@@ -173,7 +182,7 @@ export function ShareResults({ score, name }: { score: Score; name: string }) {
         score: challenge?.score ?? player?.cells ?? 0, rank: challenge && challenge.id !== 'rivals' ? undefined : player?.rank,
         territory: player?.percent, combo: score.bestCombo, repairs: score.repairs, destroyed: score.destroyed ?? 0,
         powers: (score.powersUsed ?? []).map(id => powers[id].name), record: score.record,
-        caption: challenge?.status === 'failed' ? 'Chai break. Phir se.' : 'Ghar banane aaya tha, shehar grout kar diya.',
+        caption: challenge?.status === 'failed' ? 'Engineering Failed Successfully' : resultTitle(score),
       }, portrait)
       if (native && navigator.canShare?.({ files: [file] })) {
         try { await navigator.share({ files: [file], title: 'GROUT.IO' }); return } catch (error) {

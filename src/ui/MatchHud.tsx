@@ -1,4 +1,4 @@
-import { ShareResults } from './PhaseFour'
+import { resultTitle, ShareResults } from './PhaseFour'
 import { crews, type Standing } from '../game/core/classic'
 import type { Score } from '../game/session'
 
@@ -37,12 +37,13 @@ export function MatchResults({ score, name, replay, menu }: { score: Score; name
   const first = player.rank === 1
   return <>
     <div className="result-rank">{first ? 'Winner' : `Rank #${player.rank} / ${score.standings.length}`}</div>
-    <h2 id="result-title">{first ? 'Mohalla is yours!' : 'Time’s up, mistri!'}</h2>
+    <h2 id="result-title">{resultTitle(score)}</h2>
     <dl className="result-stats">
       <div><dt>Final turf</dt><dd>{player.percent.toFixed(1)}%</dd></div>
       <div><dt>Tiles captured</dt><dd>{score.captured}</dd></div>
       <div><dt>Repairs</dt><dd>{score.repairs}</dd></div>
       <div><dt>Score</dt><dd>{player.cells}</dd></div>
+      {!!score.destroyed && <div><dt>Structures broken</dt><dd>{score.destroyed}</dd></div>}
     </dl>
     {(score.bestCombo > 1 || score.cuts > 0) && <p className="result-extra">
       {score.bestCombo > 1 && <span>Best combo <b>×{score.bestCombo}</b></span>}

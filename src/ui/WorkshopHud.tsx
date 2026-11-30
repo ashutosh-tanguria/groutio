@@ -31,8 +31,9 @@ export function WorkshopHud({ score, allowed, tool, view, onTool, onView, rotate
         {cameraViews.map(camera => <option key={camera} value={camera}>{cameras[camera]}</option>)}
       </select>
     </div>
+    <details className="workshop-drawer" open><summary>{names[tool]} tools</summary>
     <div className="workshop-tools">
-      {(allowed ?? sandboxTools).map(value => <button key={value} onClick={() => onTool(value)} aria-pressed={tool === value}>{names[value]}</button>)}
+      {(allowed ?? sandboxTools).map(value => <button key={value} onClick={() => onTool(value)} aria-pressed={tool === value} title={hints[value]}>{names[value]}</button>)}
     </div>
     <div className="workshop-workflow">
       <button onClick={rotate}>Rotate <span>{score.turn * 90}°</span></button>
@@ -40,7 +41,7 @@ export function WorkshopHud({ score, allowed, tool, view, onTool, onView, rotate
     </div>
     <div className="workshop-hint">{view === 'free' ? 'Use movement controls to pan.' : hints[tool]}
       {!score.unlimited && cost > 0 && view !== 'free' && <b> {tool === 'grout' ? 'Rebuild' : 'Cost'} {cost} grout.</b>}
-    </div>
+    </div></details>
     <div className="workshop-totals"><span><b data-testid="workshop-built">{score.built}</b> placed</span>
       <span><b data-testid="workshop-broken">{score.broken}</b> broken</span></div>
   </aside>

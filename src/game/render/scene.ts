@@ -138,7 +138,7 @@ class Character {
     if (!actor || actor.respawnAt) return
     const x = T.MathUtils.lerp(actor.prevX, actor.x, alpha)
     const z = T.MathUtils.lerp(actor.prevZ, actor.z, alpha)
-    const heading = preview && actor.id === 1 ? .54 : Math.atan2(actor.aimX, actor.aimZ)
+    const heading = preview && actor.id === 1 ? .47 + Math.sin(time * 1.4) * .18 : Math.atan2(actor.aimX, actor.aimZ)
     const difference = Math.atan2(Math.sin(heading - this.rig.rotation.y), Math.cos(heading - this.rig.rotation.y))
     this.rig.rotation.y += difference * (1 - Math.exp(-delta * 21))
     const y = T.MathUtils.lerp(actor.prevY, actor.y, alpha)
@@ -183,6 +183,10 @@ class Character {
       if (outcome === 'loss') this.head.rotation.x = .21
     }
     if (outcome !== 'loss') this.head.rotation.x = 0
+    if (preview && time > 0) {
+      this.arms[0].rotation.x = -.24 + Math.sin(time * 2.3) * .12
+      this.upper.rotation.y = Math.sin(time * 2.3) * .06
+    } else this.upper.rotation.y = 0
     this.arms[1].scale.setScalar(1 + actor.tier * .035)
     this.tag.visible = role !== 'local' && role !== 'cosmetic'
   }
@@ -203,6 +207,7 @@ export class GameScene {
   private activeCamera: T.Camera = this.camera
   private readonly focus = new T.Vector3(13, 0, 12)
   private readonly cameraOffset = new T.Vector3(4.8, 18, 15.6)
+  private readonly portraitOffset = new T.Vector3(4.8, 7.2, 15.6)
   private readonly followOffset = new T.Vector3(0, 4.8, 7.5)
   private readonly freeFocus = new T.Vector3()
   private view: CameraView = 'isometric'
@@ -449,12 +454,12 @@ export class GameScene {
       this.initialized = false
     }
     const free = view === 'free'
-    const desiredSpan = (costume ? (this.aspect < .85 ? 8.7 : 7.4) : preview ? (this.aspect < .85 ? 24 : 21) : results ? (this.aspect < .85 ? 27 : 23)
+    const desiredSpan = (costume ? (this.aspect < .85 ? 8.7 : 7.4) : preview ? (this.aspect < .85 ? 7.1 : 6.1) : results ? (this.aspect < .85 ? 27 : 23)
       : zoom * (free ? 22 : this.aspect < .85 ? 18 : 15.6) * (actor.radius > .4 ? 1.19 : 1)) - this.bump
     this.bump = T.MathUtils.damp(this.bump, 0, 5, delta)
-    const dx = costume ? actor.x - (this.aspect > 1.1 ? 2.0 : 0) * Math.cos(this.orbit) : preview ? 12 + (this.aspect > 1.2 ? -4.8 : 0) : results ? 15 : free ? this.freeFocus.x : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
-    const dz = costume ? actor.z + (this.aspect > 1.1 ? 2.0 * Math.sin(this.orbit) : 1.3) : preview ? 11.9 + (this.aspect < .85 ? 5 : 0) : results ? 13 : free ? this.freeFocus.z : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
-    const dy = costume ? (this.aspect < .85 ? -.32 : .88) : view === 'third-person' ? actor.y + .55 : actor.chaos.active?.id === 'rocket' ? actor.y * .38 : 0
+    const dx = costume ? actor.x - (this.aspect > 1.1 ? 2.0 : 0) * Math.cos(this.orbit) : preview ? actor.x - (this.aspect > .85 ? this.aspect * 1.32 : 0) : results ? 15 : free ? this.freeFocus.x : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
+    const dz = costume ? actor.z + (this.aspect > 1.1 ? 2.0 * Math.sin(this.orbit) : 1.3) : preview ? actor.z + (this.aspect < .85 ? 1.95 : .28) : results ? 13 : free ? this.freeFocus.z : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
+    const dy = costume ? (this.aspect < .85 ? -.32 : .88) : preview ? (this.aspect < .85 ? -.25 : .9) : view === 'third-person' ? actor.y + .55 : actor.chaos.active?.id === 'rocket' ? actor.y * .38 : 0
     if (!this.initialized || this.motion) {
       this.focus.set(dx, dy, dz)
       this.span = desiredSpan
@@ -468,7 +473,8 @@ export class GameScene {
     this.updateProjection()
     const third = view === 'third-person'
     const camera = this.activeCamera = third ? this.follow : this.camera
-    const offset = costume ? this.orbitOffset.copy(this.cameraOffset).applyAxisAngle(this.vertical, this.orbit) : this.cameraOffset
+    const offset = costume ? this.orbitOffset.copy(this.portraitOffset).applyAxisAngle(this.vertical, this.orbit)
+      : preview ? this.portraitOffset : this.cameraOffset
     camera.position.copy(this.focus).addScaledVector(third ? this.followOffset : offset, third ? zoom - this.bump * .12 : 1)
     camera.lookAt(this.focus)
     camera.updateMatrixWorld()
@@ -476,8 +482,8 @@ export class GameScene {
     const worldDelta = mode === 'paused' ? 0 : delta
     const workers = game.sandbox ? new Map(game.workers.map(worker => [worker.id, worker])) : undefined
     this.actors.forEach((rig, i) => {
-      const worker = costume && i > 0 ? undefined : workers ? workers.get(i + 1) : game.workers[i]
-      const role = costume ? 'cosmetic' : game.sandbox && i > 0 ? game.sandbox.options.rival && i === 1 ? 'rival' : 'local' : undefined
+      const worker = preview && i > 0 ? undefined : workers ? workers.get(i + 1) : game.workers[i]
+      const role = preview ? 'cosmetic' : game.sandbox && i > 0 ? game.sandbox.options.rival && i === 1 ? 'rival' : 'local' : undefined
       this.powerViews[i].render(worker, game.time, preview, this.motion, mode === 'game' && i === 0)
       if (i === 0) rig.dress(costume ? this.previewSkin! : this.cosmetic)
       rig.render(worker, alpha, worldDelta, results && !this.motion ? this.renderTime : visualTime, preview,

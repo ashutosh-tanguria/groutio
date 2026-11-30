@@ -5,6 +5,7 @@ test('Classic applies Expert difficulty and keeps the Foreman opponent on restar
   await page.clock.install({ time: epoch })
   await page.clock.pauseAt(epoch.valueOf() + 10_000)
   await page.goto('/')
+  await page.getByText('Classic settings', { exact: true }).click()
   const difficulty = page.getByLabel('Difficulty')
   await expect(difficulty).toHaveValue('standard')
   await difficulty.selectOption('expert')

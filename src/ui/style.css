@@ -679,3 +679,55 @@ kbd {
 @media (pointer: fine) {
   .classic .toast, .sandbox .toast { bottom: 134px; }
 }
+
+/* Title screen */
+.state-menu .menu {
+  --menu-ink: #142f28;
+  width: max(390px, 42%);
+  max-width: 680px;
+  color: #fff0cf;
+  background: repeating-linear-gradient(-45deg, #fcdf9a00 0 21px, #fcdf9a0b 21px 22px), #24493f;
+  padding-block: max(22px, env(safe-area-inset-top)) max(23px, env(safe-area-inset-bottom));
+  border: 0;
+  border-right: 5px solid #172f29;
+  box-shadow: 9px 0 #172f294d;
+  overflow-y: auto;
+  justify-content: safe center;
+}
+.state-menu .menu-main { margin-bottom: 0; }
+.menu-mark { display: flex; align-items: center; gap: 10px; font-size: .77rem; font-weight: 900; letter-spacing: .17em; }
+.state-menu .menu h1 { font-size: clamp(57px, 8vw, 130px); color: #fff0cf; margin: .15em 0 .08em -.06em; text-shadow: .045em .063em #142f28; }
+.state-menu .menu h1 span { color: #ffbf56; }
+.state-menu .tagline { color: #e4d6ae; font-size: clamp(19px, 2.3vw, 37px); }
+.state-menu .play { margin: 23px 0 13px; color: var(--menu-ink); box-shadow: 0 5px var(--menu-ink); }
+.menu .quiet-button, .menu .extra-modes button { min-height: 42px; color: var(--menu-ink); }
+.menu .extra-modes { margin-top: 12px; gap: 6px; }
+.match-config { width: fit-content; margin-bottom: 6px; }
+.match-config summary, .workshop-drawer summary { cursor: pointer; font-size: .78rem; font-weight: 820; padding-block: 5px; }
+.match-config .round-options { margin: 3px 0 7px; }
+.match-config select { color: var(--ink); }
+.workshop-drawer summary { padding-bottom: 0; }
+
+@media (orientation: portrait) {
+  .state-menu .menu { inset: auto 0 0; width: 100%; max-width: none; max-height: 65%; border-right: 0; border-top: 4px solid #172f29; box-shadow: 0 -5px #172f294d; }
+  .state-menu .menu h1 { font-size: clamp(52px, 12vw, 92px); }
+  .menu-mark img { width: 36px; height: 36px; }
+  .state-menu .play { min-height: 48px; margin-top: 13px; }
+}
+@media (orientation: landscape) and (max-height: 510px) {
+  .state-menu .menu { width: 46%; min-width: min(340px, 49vw); }
+  .state-menu .menu h1 { font-size: clamp(40px, 7vw, 74px); }
+  .menu-mark img { width: 33px; height: 33px; }
+  .state-menu .play { margin-top: 12px; min-height: 45px; }
+}
+select:focus-visible, summary:focus-visible { outline: 3px solid #299981; outline-offset: 3px; }
+@media (pointer: fine) {
+  .classic .round-feedback { bottom: 75px; }
+}
+
+.chaos-heading strong, .power-offer button > span { display: flex; align-items: center; gap: 5px; }
+.power-offer button { min-width: 0; display: grid; gap: 4px; text-align: left; min-height: 44px; }
+.power-offer button small { line-height: 1.15; }
+.career-rank span { color: #a45a24; }
+.result-rank { color: #fff2d4; background: #24493f; }
+.result-menu { border-top: 9px solid #24493f; }

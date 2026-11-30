@@ -246,14 +246,14 @@ export function App() {
       presentation={presentation} changeSettings={changeSettings} /> : mode === 'menu' ? <>
       <section className="menu">
         <div className="menu-main">
-          <div className="location"><Icon name="pin" /> GROUT NAGAR</div>
+          <div className="menu-mark"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="49" height="49" alt="" /><span>GROUT NAGAR</span></div>
           <h1>GROUT<span>.IO</span></h1>
           <div className="tagline">Grout Bhar Denge!</div>
-          <p className="menu-copy">Make a loop. Take the mohalla.</p>
+
           <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => change('game', true, options)}>
             {load === 'ready' ? 'Play Classic' : 'Loading the arena'} <Icon name="arrow" />
           </button>
-          <div className="round-options">
+          <details className="match-config"><summary>Classic settings</summary><div className="round-options">
             <label>Round <select aria-label="Round" value={options.seconds} onChange={event => setOptions({ ...options, seconds: Number(event.target.value) })}>
               {ROUND_LENGTHS.map(seconds => <option key={seconds} value={seconds}>{seconds < 60 ? `${seconds}s` : seconds === 90 ? '90s' : `${seconds / 60} min`}</option>)}
             </select></label>
@@ -264,7 +264,7 @@ export function App() {
               onChange={event => setOptions({ ...options, difficulty: event.target.value as Difficulty })}>
               {difficultyKeys.map(key => <option key={key} value={key}>{difficulties[key].label}</option>)}
             </select></label>
-          </div>
+          </div></details>
           <div className="side-modes">
             <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, null)}>Practice</button>
             <button className="quiet-button sandbox-entry" disabled={load !== 'ready'} onClick={() => change('game', true, workshopOptions)}>Sandbox</button>
@@ -277,9 +277,7 @@ export function App() {
             <button onClick={() => setHub('settings')}>Settings</button>
           </nav>
         </div>
-        <div className="menu-footer">
-          <span><kbd>WASD</kbd> Move</span><span><kbd>F</kbd> or click to spray</span><span><kbd>Space</kbd> Dash</span>
-        </div>
+
       </section>
     </> : mode !== 'results' && <>
       <header className="hud">

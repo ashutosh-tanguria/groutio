@@ -33,15 +33,17 @@ export function drawResultCard(canvas: HTMLCanvasElement, card: ResultCard, port
   for (let z = 0; z < (portrait ? 7 : 4); z++) for (let x = 0; x < 9; x++) {
     if ((x + 2 * z) % 5 < 3) fill((x + z) % 2 ? '#d1e4c5' : '#f1cbb0', 52 + x * 110, height - 72 - z * 48, 103, 40)
   }
-  fill(ink, 58, 62, 964, 184)
-  text('GROUT.IO', 91, 165, 85, '#ffca55', 950)
+  fill('#24493f', 58, 62, 964, 184)
+  fill('#ffca55', 58, 237, 964, 9)
+  text('GROUT', 91, 165, 85, '#fff0d5', 950)
+  text('.IO', 430, 165, 85, '#ffca55', 950)
   text('GROUT BHAR DENGE!', 96, 216, 25, '#fff0d5')
   text(card.mode.toUpperCase(), 86, 319, 32, teal, 850)
   text(card.name, 84, 406, 65, ink, 950)
   const data = [
     ['SCORE', card.score.toLocaleString('en-IN')],
-    ['TURF', card.territory === undefined ? '—' : `${card.territory.toFixed(2)}%`],
-    ['RANK', card.rank === undefined ? '—' : `#${card.rank}`],
+    ...(card.territory === undefined ? [] : [['TURF', `${card.territory.toFixed(2)}%`]]),
+    ...(card.rank === undefined ? [] : [['RANK', `#${card.rank}`]]),
     ['COMBO', `×${card.combo}`], ['REPAIRS', String(card.repairs)], ['STRUCTURES BROKEN', String(card.destroyed)],
   ]
   data.forEach(([label, value], i) => {
@@ -52,7 +54,7 @@ export function drawResultCard(canvas: HTMLCanvasElement, card: ResultCard, port
     text(value, left + 15, top + 93, 50, ink, 950, 270)
   })
   const end = portrait ? 930 : 753
-  const powerLine = card.powers.join(' · ') || 'No powers used'
+  const powerLine = card.powers.join(' · ')
   const wrapped = powerLine.length > 92 ? [powerLine.slice(0, powerLine.lastIndexOf(' · ', 90)), powerLine.slice(powerLine.lastIndexOf(' · ', 90) + 3)] : [powerLine]
   wrapped.forEach((line, i) => text(line, 87, end + i * 27, 23, teal))
   if (card.record) text(card.record, 87, end + 61, 27, ink)

@@ -14,6 +14,7 @@ try {
     })
     await page.goto(baseURL)
     if (kind === 'classic' || kind === 'classic-chaos') {
+      await page.getByText('Classic settings', { exact: true }).click()
       await page.getByLabel('Bots', { exact: true }).selectOption('15')
       await page.getByLabel('Difficulty', { exact: true }).selectOption('expert')
       await page.getByRole('button', { name: 'Play Classic' }).click()

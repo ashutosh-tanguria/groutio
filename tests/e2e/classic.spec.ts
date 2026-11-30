@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function quickMatch(page: Page, rivals: string) {
   await page.goto('/')
+  await page.getByText('Classic settings', { exact: true }).click()
   await page.getByLabel('Round', { exact: true }).selectOption('30', { timeout: 10_000 })
   await page.getByLabel('Bots', { exact: true }).selectOption(rivals, { timeout: 10_000 })
   return page.getByRole('button', { name: 'Play Classic' })

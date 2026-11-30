@@ -107,3 +107,9 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - `npm test` passed 89 tests. Typecheck and production build passed. The existing Chromium regression run and the focused graphics-persistence scenario passed. Inspected a 1280 × 720 Classic screenshot.
 - Intel UHD 15-rival Classic measured 60 FPS before and 47.4–58.0 FPS in initial Phase 5A samples. The first updated sample showed 33.4 ms p95 and the repeat 16.8 ms. Keep the render budget under review in the final Phase 5 benchmark.
 - Runtime vehicles and powers retain their procedural models. Authored ragdoll and mount clips, full-building destruction, and physical-device performance remain open. Next checkpoint updates the title screen, HUD, wardrobe, challenges and results.
+
+## Phase 5B menus and HUD
+
+- Added a full-screen title scene with a live mistri portrait, one-click Classic, collapsed match settings and direct mode links. Sandbox tools collapse in place. Power cards show hand-drawn symbols, durations and controls. Wardrobe, challenge reward, records, result captions and PNG styling share the new identity.
+- `npm test` passed 89 tests. Typecheck, production build and all 12 Chromium scenarios passed. Inspected title layouts from 320 × 568 to 1920 × 900, plus wardrobe, challenge selection and Classic results. Replays and both PNG download sizes passed the browser suite.
+- Mode-specific Brainrot and ASMR HUDs arrive in 5D. Native file sharing and physical-device accessibility remain unverified. Next checkpoint adds audio mixing, game feel, coaching and challenge checks.

@@ -15,3 +15,5 @@ Named pivots retain gameplay-driven poses. Walk and dash share a damped gait. Ai
 | 5A neighborhood and original art | Implemented | Six signed districts, market, overhead wires, fluttering flags and upgraded character art. The competitive grid and collision rules are unchanged. |
 | 5A assets and poses | Partially implemented | Original Three.js GLBs use indexed material batches on existing rig pivots. Other models reuse procedural assets. No newly authored Blender scenes, ragdoll clips or authored mount/dismount sequences. |
 | 5A graphics | Implemented | Automatic, Low, Medium and High alter render scale, shadows, particle density and ambience. |
+| 5B title, power cards, workshop drawer and results | Implemented and verified | Dedicated portrait camera, accessible controls, twelve power symbols, challenge reward context, contextual captions and actual-score PNGs. Existing modes and wardrobe persist. |
+| 5B responsiveness | Implemented and verified in Chromium | Menu checked on six viewport sizes. Regression suite includes touch portrait, landscape, rotation and wardrobe. Physical-device checks remain open. |
