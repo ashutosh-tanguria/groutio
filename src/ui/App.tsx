@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { Session, type Mode, type Score } from '../game/session'
+import { Session, type GameOptions, type Mode, type Score } from '../game/session'
 import { DEFAULT_CLASSIC, RIVAL_COUNTS, ROUND_LENGTHS, tools, type ClassicOptions } from '../game/core/classic'
+import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool } from '../game/core/sandbox'
 import { Entrants, MatchLadder, MatchResults, MatchTimer } from './MatchHud'
+import { WorkshopHud, WorkshopSettings } from './WorkshopHud'
 
 function Icon({ name }: { name: 'pause' | 'sound' | 'muted' | 'arrow' | 'pin' | 'bolt' | 'spray' }) {
   return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.2"
@@ -22,7 +24,7 @@ const initial: Score = {
   exposed: false, respawn: 0, shield: false, xp: 0, tier: 0, combo: 0, captured: 0, cuts: 0, bestCombo: 0,
 }
 
-function TouchControls({ session, dash }: { session: Session; dash: number }) {
+function TouchControls({ session, dash, workshop }: { session: Session; dash: number; workshop?: SandboxTool }) {
   const stick = useRef<number | null>(null)
   const spray = useRef<number | null>(null)
   const [thumb, setThumb] = useState({ x: 0, y: 0 })
@@ -60,15 +62,16 @@ function TouchControls({ session, dash }: { session: Session; dash: number }) {
     </div>
     <div className="touch-actions">
       <button className="touch-dash" aria-label="Dash" disabled={dash > 0} onClick={() => session.controls.requestDash()}><Icon name="bolt" /></button>
-      <button className="touch-spray" aria-label="Hold to spray"
+      <button className="touch-spray" aria-label={workshop && workshop !== 'grout' ? 'Use workshop tool' : 'Hold to spray'}
         onPointerDown={event => {
           if (spray.current !== null) return
           spray.current = event.pointerId
           event.currentTarget.setPointerCapture(event.pointerId)
           session.controls.touchSpray = true
+          if (workshop) session.controls.useWorkshop()
         }}
         onPointerUp={endSpray} onPointerCancel={endSpray} onLostPointerCapture={endSpray}>
-        <Icon name="spray" /> SPRAY
+        <Icon name="spray" /> {workshop && workshop !== 'grout' ? 'USE' : 'SPRAY'}
       </button>
     </div>
   </div>
@@ -85,6 +88,10 @@ export function App() {
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading')
   const [mode, setMode] = useState<Mode>('menu')
   const [options, setOptions] = useState<ClassicOptions>(DEFAULT_CLASSIC)
+  const [workshopOptions, setWorkshopOptions] = useState<SandboxOptions>(DEFAULT_SANDBOX)
+  const [workshopTool, setWorkshopTool] = useState<SandboxTool>('grout')
+  const [workshopView, setWorkshopView] = useState<CameraView>('isometric')
+  const [confirmReset, setConfirmReset] = useState(false)
   const [score, setScore] = useState(initial)
   const [notice, setNotice] = useState('')
   const [muted, setMuted] = useState(false)
@@ -124,12 +131,17 @@ export function App() {
     }
   }, [attempt])
 
-  const change = useCallback((next: Mode, reset = false, config?: ClassicOptions | null) => {
+  const change = useCallback((next: Mode, reset = false, config?: GameOptions) => {
     activeMode.current = next
     session.current?.activate(next, reset, config)
     if (next !== 'paused') focusAfterAction.current = true
     setMode(next)
     if (reset || next === 'menu') setNotice('')
+    setConfirmReset(false)
+    if (config !== undefined) {
+      setWorkshopTool('grout')
+      setWorkshopView('isometric')
+    }
   }, [])
 
   useEffect(() => {
@@ -179,11 +191,12 @@ export function App() {
     setZoom(value)
   }
 
-  const classic = score.phase !== 'practice'
+  const workshop = score.workshop
+  const classic = score.phase !== 'practice' && !workshop
   const tool = tools[score.tier]
   const nextTool = tools[score.tier + 1]
   const progress = nextTool ? (score.xp - tool.xp) / (nextTool.xp - tool.xp) : 1
-  return <main className={`game-shell state-${mode} ${classic ? 'classic' : 'practice'}`}>
+  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}`}>
     <div className="arena" ref={host} tabIndex={-1} />
     {load === 'error' ? <section className="error-panel" role="alert">
       <h1>Couldn’t load Grout Nagar</h1>
@@ -207,6 +220,7 @@ export function App() {
               {RIVAL_COUNTS.map(count => <option key={count}>{count}</option>)}
             </select></label>
             <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, null)}>Practice</button>
+            <button className="quiet-button sandbox-entry" disabled={load !== 'ready'} onClick={() => change('game', true, workshopOptions)}>Sandbox</button>
           </div>
         </div>
         <div className="menu-footer">
@@ -216,7 +230,7 @@ export function App() {
     </> : mode !== 'results' && <>
       <header className="hud">
         <div className="hud-brand">GROUT<span>.IO</span><small>GROUT NAGAR</small></div>
-        {classic ? <MatchTimer score={score} /> : <div className="scoreboard" aria-label="Territory scoreboard">
+        {classic ? <MatchTimer score={score} /> : !workshop && <div className="scoreboard" aria-label="Territory scoreboard">
           <Entrants entries={[...score.standings].sort((a, b) => a.id - b.id)} />
         </div>}
         <div className="hud-actions">
@@ -225,9 +239,14 @@ export function App() {
         </div>
         {classic && <MatchLadder entries={score.standings} />}
       </header>
+      {workshop && <WorkshopHud score={workshop} tool={workshopTool} view={workshopView}
+        onTool={value => { if (session.current) session.current.workshopTool = value; setWorkshopTool(value); host.current?.focus() }}
+        onView={value => { if (session.current) session.current.workshopView = value; setWorkshopView(value) }}
+        rotate={() => { session.current?.controls.rotateWorkshop(); host.current?.focus() }}
+        undo={() => { session.current?.controls.undoWorkshop(); host.current?.focus() }} />}
       <div className="bottom-hud">
         <div className="supply-panel">
-          <div className="supply-top"><span><Icon name="spray" /> GROUT SUPPLY</span><strong data-testid="supply">{Math.floor(score.supply)}<small>/{tool.capacity}</small></strong></div>
+          <div className="supply-top"><span><Icon name="spray" /> GROUT SUPPLY</span><strong data-testid="supply">{workshop?.unlimited ? '∞' : <>{Math.floor(score.supply)}<small>/{tool.capacity}</small></>}</strong></div>
           <div className={'supply-meter' + (score.supply < 25 ? ' low' : '')} role="meter" aria-label="Grout supply"
             aria-valuenow={Math.floor(score.supply)} aria-valuemin={0} aria-valuemax={tool.capacity}><span style={{ width: `${score.supply / tool.capacity * 100}%` }} /></div>
           {classic && <div className="tool-tier">
@@ -237,7 +256,9 @@ export function App() {
           </div>}
           <div className="supply-foot"><span><b data-testid="repairs">{score.repairs}</b> fixed</span><span>Refill at <b>＋</b> pads</span></div>
         </div>
-        <div className="control-strip"><span><kbd>WASD</kbd> Move</span><span><kbd>F</kbd> / Click Spray</span><span className={score.dash > 0 ? 'cooling' : ''}><kbd>Space</kbd> Dash</span></div>
+        <div className="control-strip"><span><kbd>WASD</kbd> {workshop && workshopView === 'free' ? 'Pan' : 'Move'}</span>
+          <span><kbd>F</kbd> / Click {workshop ? 'Use tool' : 'Spray'}</span><span className={score.dash > 0 ? 'cooling' : ''}><kbd>Space</kbd> Dash</span>
+          {workshop && <span><kbd>R</kbd> Rotate <kbd>Z</kbd> Undo</span>}</div>
       </div>
       {mode === 'game' && classic && <>
         {score.countdown > 0 ? <div className="round-signal" role="status">
@@ -252,7 +273,7 @@ export function App() {
         </div>}
       </>}
       <div role="status" className="toast">{notice}</div>
-      {mode === 'game' && session.current && <TouchControls session={session.current} dash={score.dash} />}
+      {mode === 'game' && session.current && <TouchControls session={session.current} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
     </>}
     <dialog ref={dialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="pause-title">
       {mode === 'paused' && <>
@@ -262,8 +283,13 @@ export function App() {
         <label className="zoom-control">Camera zoom
           <input type="range" min=".8" max="1.3" step=".01" value={1 / zoom} onChange={event => changeZoom(1 / Number(event.target.value))} />
         </label>
+        {workshop && <WorkshopSettings options={workshopOptions} change={value => {
+          setWorkshopOptions(value)
+          session.current?.configureWorkshop(value)
+        }} />}
         <div className="pause-options">
-          <button onClick={() => change('game', true)}>Restart</button>
+          {workshop ? <button onClick={() => confirmReset ? change('game', true) : setConfirmReset(true)}>
+            {confirmReset ? 'Confirm reset' : 'Reset world'}</button> : <button onClick={() => change('game', true)}>Restart</button>}
           <button onClick={() => change('menu', true)}>Main menu</button>
           <button aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
         </div>

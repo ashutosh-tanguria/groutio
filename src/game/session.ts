@@ -1,6 +1,7 @@
 import { GameAudio } from './audio'
 import { DEFAULT_CLASSIC, tools, type ClassicOptions, type Phase, type Standing } from './core/classic'
 import { FixedClock } from './core/clock'
+import { type CameraView, type SandboxOptions, type SandboxTool } from './core/sandbox'
 import { Simulation, type GameEvent } from './core/simulation'
 import { Controls } from './input/controls'
 import { GameScene } from './render/scene'
@@ -23,13 +24,20 @@ export interface Score {
   captured: number
   cuts: number
   bestCombo: number
+  workshop?: { unlimited: boolean; built: number; broken: number; undo: number; turn: number }
 }
 
+export type GameOptions = ClassicOptions | SandboxOptions | null
 const messages = {
   repair: 'Pothole? Kahan pothole? +7 grout',
   rebuild: 'Jugaad complete! Barricade back.',
   pickup: 'Grout ki delivery!',
   empty: 'Out of grout. Find a ＋ pad.',
+  build: 'Naya jugaad! Piece placed.',
+  smash: 'Dhadam!',
+  restore: 'Grout bhar diya! Piece repaired.',
+  shove: 'Hatt, bhai!',
+  salvage: 'Workshop edit updated.',
 } as const
 
 export class Session {
@@ -37,8 +45,10 @@ export class Session {
   readonly controls: Controls
   mode: Mode = 'menu'
   zoom = 1
+  workshopTool: SandboxTool = 'grout'
+  workshopView: CameraView = 'isometric'
   private game = new Simulation()
-  private options: ClassicOptions | null = DEFAULT_CLASSIC
+  private options: GameOptions = DEFAULT_CLASSIC
   private readonly scene: GameScene
   private readonly clock = new FixedClock(30)
   private frame = 0
@@ -51,7 +61,7 @@ export class Session {
   constructor(host: HTMLElement, private readonly score: (value: Score) => void,
     private readonly notice: (text: string) => void, private readonly onFinish: () => void) {
     this.scene = new GameScene(host)
-    this.controls = new Controls(this.scene.canvas, () => this.mode === 'game')
+    this.controls = new Controls(this.scene.canvas, () => this.mode === 'game', () => !!this.game.sandbox)
   }
 
   async load() {
@@ -63,7 +73,7 @@ export class Session {
     this.frame = requestAnimationFrame(this.tick)
   }
 
-  activate(mode: Mode, restart = false, options?: ClassicOptions | null) {
+  activate(mode: Mode, restart = false, options?: GameOptions) {
     const previous = this.mode
     this.mode = mode
     this.controls.reset()
@@ -72,13 +82,25 @@ export class Session {
     if (mode === 'game') this.audio.unlock()
     if (restart) {
       if (options !== undefined) this.options = options
-      this.game = new Simulation(this.options && mode === 'game' ? this.seed++ : 93103,
-        mode === 'game' ? this.options ?? undefined : undefined)
+      const current = mode === 'game' ? this.options : null
+      const workshop = current && 'gravity' in current ? current : undefined
+      const classic = current && 'seconds' in current ? current : undefined
+      if (options !== undefined) {
+        this.workshopTool = 'grout'
+        this.workshopView = 'isometric'
+      }
+      this.game = new Simulation(classic ? this.seed++ : 93103, classic, workshop)
       this.alpha = 0
       if (previous === 'paused' || previous === 'results') this.scene.resetCamera()
       this.report()
       if (mode === 'game') this.audio.play(this.game.classic ? 'countdown' : 'start')
     }
+  }
+
+  configureWorkshop(options: SandboxOptions) {
+    this.options = options
+    this.game.configureWorkshop(options)
+    this.report()
   }
 
   dispose() {
@@ -90,12 +112,15 @@ export class Session {
 
   private report() {
     const actor = this.game.workers[0]
+    const world = this.game.sandbox
     this.score({
-      phase: this.game.phase, standings: this.game.standings(), remaining: this.game.remaining, countdown: this.game.countdown,
+      phase: this.game.phase, standings: world ? [] : this.game.standings(), remaining: this.game.remaining, countdown: this.game.countdown,
       supply: actor.supply, repairs: actor.repairs, dash: actor.dash, exposed: actor.path.length > 0,
       respawn: actor.respawnAt ? Math.max(0, actor.respawnAt - this.game.time) : 0,
       shield: actor.shieldUntil > this.game.time, xp: actor.xp, tier: actor.tier, combo: actor.combo,
       captured: actor.captured, cuts: actor.cuts, bestCombo: actor.bestCombo,
+      workshop: world && { unlimited: world.options.unlimited, built: world.built, broken: world.broken,
+        undo: world.undoDepth, turn: world.target?.turn ?? 0 },
     })
   }
 
@@ -139,7 +164,13 @@ export class Session {
     if (this.mode === 'game') {
       this.alpha = this.clock.advance(elapsed, () => {
         if (this.game.phase === 'results') return
-        this.game.step(this.controls.command(this.scene, this.game.workers[0]))
+        const command = this.controls.command(this.scene, this.game.workers[0], this.game.sandbox ? this.workshopTool : undefined)
+        if (this.game.sandbox && this.workshopView === 'free') {
+          this.scene.pan(command.moveX, command.moveZ)
+          command.moveX = command.moveZ = 0
+          command.dash = false
+        }
+        this.game.step(command)
         this.feedback(this.game.events)
       })
       if (this.game.phase === 'results') {
@@ -153,7 +184,8 @@ export class Session {
       }
     }
     this.scene.render(this.game, this.alpha, delta, elapsed,
-      this.motion ? 0 : this.mode === 'menu' ? now / 1000 : this.game.time, this.mode, this.zoom)
+      this.motion ? 0 : this.mode === 'menu' ? now / 1000 : this.game.time, this.mode, this.zoom,
+      this.game.sandbox ? this.workshopView : 'isometric')
     this.frame = requestAnimationFrame(this.tick)
   }
 }

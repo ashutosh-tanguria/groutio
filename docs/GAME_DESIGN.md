@@ -1,4 +1,4 @@
-# Game design — v0.1 proposal
+# Game design — GROUT.IO
 
 ## Player fantasy
 A tiny Indian mistri discovers grout can fix almost anything and becomes the most powerful contractor in the neighborhood. Everything is stylized, toy-like and comical. The game is approachable rather than realistic. Default perspective is tilted orthographic or perspective-isometric with smooth follow; sandbox supports a separate orbit/third-person camera.
@@ -9,7 +9,7 @@ A 180-second default match (configurable up to 300 seconds). Each crew starts on
 Territory percentage is the primary result. Ties break by repair count, then by earlier achievement of score, with stable fallback. Repairs, loop captures and trail cuts award XP. Repairs and pickups refill grout. Percentage uses a fixed claimable-cell denominator; decoration, protected areas and walls are excluded. Capture rules must be consistent across human and bots. Death/knockout is cartoon: respawn after a brief delay, lose exposed trail and some supply; existing territory stays. Spawn protection prevents instant repeated knockouts. End match exactly once, show recap and retry. Tune parameters after playtesting.
 
 ## Sandbox
-No countdown, no required opponents. Toggle unlimited grout, tool size, powers, AI and world reset. Build ramps/blocks in designated buildable cells and break modular structures. Free camera or player follow. Save preferences; world persistence is optional/deferred unless bounded and verified. Provide clear reset confirmation and controls. Do not imply fully simulated fluids.
+The Grout Nagar workshop offers untimed exploration with optional locals and a rival foreman who shoves on a cooldown. Wall sections take two hits and grout restores their strength. Place walls, ramps, raised decks and bridges over the drain. Spawn, knock around and remove crates or barrels. Finite grout uses the street refill pads. Undo covers placement, spawning and removal. Confirm a full reset from pause. Isometric and third-person follow keep the tools in reach. Free camera pans independently. Settings adjust gravity, supply and visitors during the session.
 
 ## Input
 Desktop WASD/arrows, mouse aim (ray-to-ground), primary spray, Space dodge/jump depending mode, 1–3 mapped powers, Esc pause, optional remappable keys. Touch twin-stick or move stick plus drag aim, large spray and ability buttons, safe-area layout. Default auto-aim assist optional. Prevent stuck controls on blur/pointercancel; do not intercept inputs when menus active. No external game controller required. Pause local simulation on explicit pause/visibility change. Use click-to-start for audio.
@@ -17,19 +17,10 @@ Desktop WASD/arrows, mouse aim (ray-to-ground), primary spray, Space dodge/jump 
 ## Economy and progression
 Grout supply is finite in Classic. Collect bags, repair holes, or return to refill station. HUD displays resource cost. XP unlocks tool tiers during a match: Chhotu Mistri → Local Mistri → Thekedaar → Grout Don → Grout Emperor. Size, range, capacity and animation evolve but cap power to preserve counterplay. Persistent cosmetic unlocks separate from match power; no pay-to-win. Values in a data file, not hardcoded throughout engine.
 
-## Powers (tune with tests)
-| Power | Mechanic | Guardrail |
-|---|---|---|
-| Tsunami | Wide expanding colored front | Cell budget, visible warning |
-| Tornado | Pull nearby debris and knock rivals | Short duration, limited radius |
-| Reverse Grout | Clear targeted opponent cells to neutral | No spawn/base abuse |
-| Sticky Grout | Slow rivals in a small area | Brief slow, immunity interval |
-| Jugaad | Seeded random valid ability | No recursive selection |
-| Infinite Grout | Temporary zero spray cost | Cooldown and duration cap |
-| Black Hole | Pull props/pickups and disrupt trails | Entity cap, no self-pull loop |
-| Mistri Titan | Temporary larger character and tool radius | Speed penalty, safe shrink |
-| Jetpack | Short airborne burst and ground spray | Bounded flight, safe landing |
-| Grout Burst | Cartoon area capture pulse | Limited cells, telegraph |
+## Chaos and powers
+Award Chaos for risky loop closures, combos, repairs, trail cuts and skillful movement. At full meter, offer three powers the player can use in the current ruleset. Start Phase 4A with Grout Tsunami, Reverse Grout and Super Trowel. Telegraph the affected area, cap cells or actions, and protect spawn exits. Define activation, expiry, cooldown and counterplay for each power. Power effects cannot generate enough Chaos to sustain a loop. Keep a clear comeback path for trailing crews.
+
+The remaining candidates are Groutzilla, JCB Rampage, Rocket Mistri, Buffalo Rush, Grout Black Hole, Grout Clones, Grout Magnet, Monsoon and Nano Grout. Add them after playtests establish roles and counterplay for the first set.
 
 ## AI
 Rivals are explicitly bots. States: roam, refill, repair, expand, close loop, contest, evade, use power, respawn. Stagger decision updates; assign distinct risk and aggression profiles. Same resource/cooldown rules as player. Provide difficulty options without hidden invincibility. Navigation uses grid or simple local steering with stuck recovery. Do not use LLM calls for bots.
@@ -45,3 +36,12 @@ Boot/load with progress and recovery; main menu with animated live diorama and p
 
 ## Audio and shareability
 Original or licensed short Hinglish lines e.g. “Arre bhai, grout bhar denge!”, “Thekedaar aa gaya!”, “Pothole? Kahan pothole?”; spray loop, pickup, capture, impact, victory, UI clicks. Avoid copying viral recordings. Use sound rate limits, separate music/SFX/voice volume and mute. Results show score, title, duration, repairs and funny stats. Local share image/text and optional 9:16 clip recording using canvas/MediaRecorder where supported; no uploads without consent. A replay clip is a nice-to-have gated by capability, not a reason to delay a working launch. No guarantee of virality.
+
+## Checkpoint roadmap
+
+- **3A–3B** Sandbox physics and construction, then Classic personalities, difficulty and seeded balance.
+- **4A** Chaos Meter and the first three powers. **4B** Seeded, telegraphed events and selected powers or vehicle interactions. Start with Golden Pothole or grout rainfall, then test traffic jams, buffalo stampedes and wedding processions. Reserve boss arrivals and final-minute chaos for rulesets that keep outcomes fair.
+- **4C** Start with a finite-resource repair puzzle, a timed loop and a workshop parkour course. Reuse the same challenge framework for survival, boss, defense and chain-reaction objectives. Save best scores, completions, achievements, ranks, match records and cosmetic unlocks locally. Rotate a seeded daily challenge without streak incentives.
+- **5** Polish movement, spray, expressions, impact, capture and results feedback. Keep animation and Hinglish lines readable amid busy matches, with reduced-motion support.
+- **6** Profile physical mobile devices and add graphics controls, install and offline support.
+- **7** Share branded result cards with match statistics. Gate optional 15-second, 9:16 highlights on recording support and performance. Mark last-second wins, big captures, chain reactions, rare power combos, boss defeats and funny failures as candidates.

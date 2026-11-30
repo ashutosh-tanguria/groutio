@@ -16,6 +16,11 @@ const cues = {
   pickup: [[540, 890, .155, .10]],
   break: [[130, 45, .21, .10]],
   rebuild: [[340, 570, .13, .085], [510, 710, .18, .07, .06]],
+  build: [[280, 425, .12, .09], [550, 690, .12, .06, .05]],
+  smash: [[160, 47, .17, .15], [94, 42, .21, .085, .038]],
+  restore: [[395, 698, .19, .075], [680, 880, .15, .06, .08]],
+  shove: [[70, 170, .12, .085], [230, 88, .14, .05, .05]],
+  salvage: [[500, 260, .13, .07]],
   finish: [[392, 485, .19, .10], [495, 590, .21, .09, .11], [590, 783, .36, .08, .22]],
 } as const satisfies Record<GameEvent['kind'] | 'hit', ReadonlyArray<readonly [number, number, number, number, number?]>>
 
@@ -47,7 +52,7 @@ export class GameAudio {
       const time = now + delay
       const oscillator = context.createOscillator()
       const gain = context.createGain()
-      oscillator.type = ['paint', 'dash', 'break', 'cut'].includes(kind) ? 'triangle' : 'sine'
+      oscillator.type = ['paint', 'dash', 'break', 'cut', 'smash', 'shove'].includes(kind) ? 'triangle' : 'sine'
       oscillator.frequency.setValueAtTime(start, time)
       oscillator.frequency.exponentialRampToValueAtTime(end, time + duration * .8)
       gain.gain.setValueAtTime(.001, time)

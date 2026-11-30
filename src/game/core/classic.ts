@@ -5,7 +5,7 @@ export const DEFAULT_CLASSIC = { seconds: 180, bots: 5 }
 export const COUNTDOWN = 3
 
 export interface ClassicOptions { seconds: number; bots: number }
-export type Phase = 'practice' | 'countdown' | 'playing' | 'results'
+export type Phase = 'practice' | 'sandbox' | 'countdown' | 'playing' | 'results'
 
 export const crews = [
   { name: 'You', color: 0x08b99d, x: 10, z: 17 },

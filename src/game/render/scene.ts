@@ -3,8 +3,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { CELLS, bags, barricades, cellAt, cellX, cellZ, potholes } from '../core/map'
 import type { GameEvent, Simulation, Worker } from '../core/simulation'
 import { crews, tools } from '../core/classic'
+import type { CameraView } from '../core/sandbox'
 import type { Mode } from '../session'
 import { buildNeighborhood } from './neighborhood'
+import { WorkshopView } from './workshop'
 
 const teams = [0xffffff, ...crews.map(crew => crew.color)]
 const neutral = new T.Color(0xd9c7a8)
@@ -82,7 +84,7 @@ class Character {
     scene.add(this.rig, this.ring, this.shadow)
   }
 
-  render(actor: Worker | undefined, alpha: number, delta: number, time: number, preview: boolean, shield: boolean) {
+  render(actor: Worker | undefined, alpha: number, delta: number, time: number, preview: boolean, shield: boolean, role?: string) {
     this.rig.visible = this.ring.visible = this.shadow.visible = !!actor && !actor.respawnAt
     if (!actor || actor.respawnAt) return
     const x = T.MathUtils.lerp(actor.prevX, actor.x, alpha)
@@ -90,9 +92,10 @@ class Character {
     const heading = preview && actor.id === 1 ? .54 : Math.atan2(actor.aimX, actor.aimZ)
     const difference = Math.atan2(Math.sin(heading - this.rig.rotation.y), Math.cos(heading - this.rig.rotation.y))
     this.rig.rotation.y += difference * (1 - Math.exp(-delta * 21))
-    this.rig.position.set(x, .035, z)
-    this.ring.position.set(x, .12, z)
-    this.shadow.position.set(x + .12, .103, z + .10)
+    const y = T.MathUtils.lerp(actor.prevY, actor.y, alpha)
+    this.rig.position.set(x, y + .035, z)
+    this.ring.position.set(x, y + .12, z)
+    this.shadow.position.set(x + .12, y + .103, z + .10)
     this.ring.scale.setScalar(shield ? 1.23 + Math.sin(time * 8) * .09 : 1)
     this.ring.material.color.setHex(shield ? 0xffe9a3 : this.tint)
     this.tag.position.y = 2.35 + Math.abs(Math.sin(this.gait)) * this.stride * .055
@@ -107,6 +110,7 @@ class Character {
     this.arms[0].rotation.x = -swing * .6
     this.arms[1].rotation.x = actor.spraying ? -1.04 + Math.sin(time * 41) * .038 : -.19 + swing * .42
     this.arms[1].scale.setScalar(1 + actor.tier * .035)
+    this.tag.visible = role !== 'local'
   }
 }
 
@@ -121,8 +125,14 @@ export class GameScene {
   private readonly renderer: T.WebGLRenderer
   private readonly scene = new T.Scene()
   private readonly camera = new T.OrthographicCamera()
+  private readonly follow = new T.PerspectiveCamera(52, 1, .1, 105)
+  private activeCamera: T.Camera = this.camera
   private readonly focus = new T.Vector3(13, 0, 12)
   private readonly cameraOffset = new T.Vector3(4.8, 18, 15.6)
+  private readonly followOffset = new T.Vector3(0, 4.8, 7.5)
+  private readonly freeFocus = new T.Vector3()
+  private view: CameraView = 'isometric'
+  private readonly workshop: WorkshopView
   private readonly dummy = new T.Object3D()
   private readonly ray = new T.Raycaster()
   private readonly ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
@@ -184,6 +194,7 @@ export class GameScene {
     sun.shadow.normalBias = .032
     this.scene.add(sun, sun.target)
     this.ambiance = buildNeighborhood(this.scene)
+    this.workshop = new WorkshopView(this.scene)
 
     this.tiles = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1),
       new T.MeshStandardMaterial({ roughness: .88 }), CELLS)
@@ -233,6 +244,8 @@ export class GameScene {
       this.aspect = w / Math.max(h, 1)
       this.renderer.setSize(w, h)
       this.updateProjection()
+      this.follow.aspect = this.aspect
+      this.follow.updateProjectionMatrix()
     })
     this.resize.observe(host)
   }
@@ -262,16 +275,21 @@ export class GameScene {
   pointAt(clientX: number, clientY: number, target: T.Vector3) {
     const rect = this.canvas.getBoundingClientRect()
     this.pointer.set((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2)
-    this.ray.setFromCamera(this.pointer, this.camera)
+    this.ray.setFromCamera(this.pointer, this.activeCamera)
     return this.ray.ray.intersectPlane(this.ground, target)
   }
 
   screenDirection(x: number, y: number, target: T.Vector2) {
-    const yaw = Math.atan2(this.cameraOffset.x, this.cameraOffset.z)
+    const yaw = this.view === 'third-person' ? 0 : Math.atan2(this.cameraOffset.x, this.cameraOffset.z)
     return target.set(x * Math.cos(yaw) + y * Math.sin(yaw), -x * Math.sin(yaw) + y * Math.cos(yaw))
   }
 
-  render(game: Simulation, alpha: number, delta: number, elapsed: number, visualTime: number, mode: Mode, zoom: number) {
+  pan(x: number, z: number) {
+    this.freeFocus.x = T.MathUtils.clamp(this.freeFocus.x + x * .17, 1, 29)
+    this.freeFocus.z = T.MathUtils.clamp(this.freeFocus.z + z * .17, 2, 24)
+  }
+
+  render(game: Simulation, alpha: number, delta: number, elapsed: number, visualTime: number, mode: Mode, zoom: number, view: CameraView) {
     const reset = game !== this.previous
     this.renderTime = mode === 'results' ? this.renderTime + delta : game.time
     if (reset) {
@@ -312,32 +330,45 @@ export class GameScene {
     const preview = mode === 'menu'
     const actor = game.workers[0]
     const results = mode === 'results'
+    if (view !== this.view || reset && view === 'free') {
+      this.view = view
+      this.freeFocus.set(actor.x, 0, actor.z)
+      this.initialized = false
+    }
+    const free = view === 'free'
     const desiredSpan = (preview ? (this.aspect < .85 ? 24 : 21) : results ? (this.aspect < .85 ? 27 : 23)
-      : zoom * (this.aspect < .85 ? 18 : 15.6)) - this.bump
+      : zoom * (free ? 22 : this.aspect < .85 ? 18 : 15.6)) - this.bump
     this.bump = T.MathUtils.damp(this.bump, 0, 5, delta)
-    const dx = preview ? 12 + (this.aspect > 1.2 ? -4.8 : 0) : results ? 15 : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
-    const dz = preview ? 11.9 + (this.aspect < .85 ? 5 : 0) : results ? 13 : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
+    const dx = preview ? 12 + (this.aspect > 1.2 ? -4.8 : 0) : results ? 15 : free ? this.freeFocus.x : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
+    const dz = preview ? 11.9 + (this.aspect < .85 ? 5 : 0) : results ? 13 : free ? this.freeFocus.z : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
+    const dy = view === 'third-person' ? actor.y + .55 : 0
     if (!this.initialized || this.motion) {
-      this.focus.set(dx, 0, dz)
+      this.focus.set(dx, dy, dz)
       this.span = desiredSpan
       this.initialized = true
     } else {
       this.focus.x = T.MathUtils.damp(this.focus.x, dx, 5.7, delta)
       this.focus.z = T.MathUtils.damp(this.focus.z, dz, 5.7, delta)
+      this.focus.y = T.MathUtils.damp(this.focus.y, dy, 5.7, delta)
       this.span = T.MathUtils.damp(this.span, desiredSpan, 4.5, delta)
     }
     this.updateProjection()
-    this.camera.position.copy(this.focus).add(this.cameraOffset)
-    this.camera.lookAt(this.focus)
-    this.camera.updateMatrixWorld()
+    const third = view === 'third-person'
+    const camera = this.activeCamera = third ? this.follow : this.camera
+    camera.position.copy(this.focus).addScaledVector(third ? this.followOffset : this.cameraOffset, third ? zoom - this.bump * .12 : 1)
+    camera.lookAt(this.focus)
+    camera.updateMatrixWorld()
 
     const worldDelta = mode === 'paused' ? 0 : delta
+    const workers = game.sandbox ? new Map(game.workers.map(worker => [worker.id, worker])) : undefined
     this.actors.forEach((rig, i) => {
-      const worker = game.workers[i]
-      rig.render(worker, alpha, worldDelta, visualTime, preview, !!worker && worker.shieldUntil > game.time)
+      const worker = workers ? workers.get(i + 1) : game.workers[i]
+      const role = game.sandbox && i > 0 ? game.sandbox.options.rival && i === 1 ? 'rival' : 'local' : undefined
+      rig.render(worker, alpha, worldDelta, visualTime, preview, !!worker && worker.shieldUntil > game.time, role)
     })
     const active = mode === 'game' && game.phase !== 'countdown'
-    this.updateAim(game, active && !actor.respawnAt)
+    this.updateAim(game, active && !game.sandbox && !actor.respawnAt)
+    const workshopChanged = this.workshop.render(game.sandbox, active, this.motion)
     this.updateParticles(game, active || results ? worldDelta : 0)
     this.ambiance(visualTime)
     for (const [cell, bag] of this.bags) {
@@ -353,9 +384,9 @@ export class GameScene {
       ripple.mesh.scale.setScalar(.45 + ripple.reach * (1 - (1 - progress) ** 2))
       ripple.mesh.material.opacity = .72 * (1 - progress)
     }
-    if (reset) this.renderer.shadowMap.needsUpdate = true
+    if (reset || workshopChanged) this.renderer.shadowMap.needsUpdate = true
     if (mode === 'game' || mode === 'menu') this.adaptResolution(elapsed)
-    this.renderer.render(this.scene, this.camera)
+    this.renderer.render(this.scene, camera)
   }
 
   onEvent(event: GameEvent) {
@@ -363,9 +394,10 @@ export class GameScene {
     if (this.motion || ['empty', 'countdown', 'start', 'finish'].includes(event.kind)) return
     const capture = event.kind === 'capture'
     const count = capture ? Math.min(40, 13 + (event.value ?? 0)) : event.kind === 'repair' ? 16
-      : event.kind === 'paint' ? 3 : event.kind === 'break' ? 18 : 8
+      : event.kind === 'paint' ? 3 : event.kind === 'break' || event.kind === 'smash' ? 18 : 8
     const tint = event.kind === 'repair' || event.kind === 'break' || event.kind === 'pickup' ? 0xffc46b : teams[event.team]
     for (let i = 0; i < count; i++) this.spawn(event.x, .15, event.z, tint)
+    if (event.team === 1 && (event.kind === 'smash' || event.kind === 'shove')) this.bump = .37
     if (capture || event.kind === 'cut' || event.kind === 'upgrade') {
       const ripple = this.ripples[this.rippleIndex++ % this.ripples.length]
       ripple.mesh.position.set(event.x, .14, event.z)

@@ -1,6 +1,7 @@
 import { Vector2, Vector3 } from 'three'
 import type { GameScene } from '../render/scene'
 import { type Command, type Worker } from '../core/simulation'
+import type { SandboxTool } from '../core/sandbox'
 
 const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'Space'])
 
@@ -15,19 +16,34 @@ export class Controls {
   private aiming = false
   private mousePointer: number | null = null
   private dash = false
+  private workshopUse = false
+  private workshopUndo = false
+  private workshopTurn = 0
+  private workshopPoint: Vector2 | null = null
 
-  constructor(canvas: HTMLCanvasElement, active: () => boolean) {
+  constructor(canvas: HTMLCanvasElement, active: () => boolean, workshop: () => boolean) {
     const options = { signal: this.abort.signal }
     window.addEventListener('keydown', event => {
+      if (active() && workshop() && !event.repeat && !event.altKey && !event.metaKey
+        && !(event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)) {
+        if (event.code === 'KeyR') this.rotateWorkshop()
+        if (event.code === 'KeyZ') { event.preventDefault(); this.undoWorkshop() }
+      }
       if (!active() || !keys.has(event.code) || (event.code === 'Space' && event.target instanceof HTMLButtonElement && event.target.matches(':focus-visible'))) return
+      if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement) return
       event.preventDefault()
       if (event.repeat) return
       if (event.code === 'Space') this.dash = true
+      if (event.code === 'KeyF' && workshop()) this.useWorkshop()
       this.pressed.add(event.code)
     }, options)
     window.addEventListener('keyup', event => this.pressed.delete(event.code), options)
     canvas.addEventListener('pointerdown', event => {
       if (!active() || event.button !== 0) return
+      if (workshop()) {
+        this.useWorkshop()
+        this.workshopPoint = new Vector2(event.clientX, event.clientY)
+      }
       if (event.pointerType === 'mouse') {
         this.pointer.set(event.clientX, event.clientY)
         this.aiming = true
@@ -49,22 +65,30 @@ export class Controls {
     window.addEventListener('blur', () => this.reset(), options)
   }
 
-  command(scene: GameScene, player: Worker): Command {
+  command(scene: GameScene, player: Worker, tool?: SandboxTool): Command {
     const has = (a: string, b: string) => Number(this.pressed.has(a) || this.pressed.has(b))
     const x = has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft') + this.stick.x
     const z = has('KeyS', 'ArrowDown') - has('KeyW', 'ArrowUp') + this.stick.y
     scene.screenDirection(x, z, this.movement)
     let ax = this.movement.x
     let az = this.movement.y
-    if (!this.touchSpray && this.stick.lengthSq() === 0 && this.aiming && scene.pointAt(this.pointer.x, this.pointer.y, this.target)) {
+    const pointer = this.workshopPoint ?? (!this.touchSpray && this.stick.lengthSq() === 0 && this.aiming ? this.pointer : null)
+    const point = pointer && scene.pointAt(pointer.x, pointer.y, this.target)
+    if (point) {
       ax = this.target.x - player.x
       az = this.target.z - player.z
     }
     const dash = this.dash
     this.dash = false
+    const workshop = tool && {
+      tool, turn: this.workshopTurn, use: this.workshopUse, undo: this.workshopUndo,
+      target: point ? { x: point.x, z: point.z } : undefined,
+    }
+    this.workshopUse = this.workshopUndo = false
+    this.workshopPoint = null
     return {
       moveX: this.movement.x, moveZ: this.movement.y, aimX: ax, aimZ: az,
-      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash,
+      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash, workshop,
     }
   }
 
@@ -72,11 +96,17 @@ export class Controls {
     this.dash = true
   }
 
+  useWorkshop() { this.workshopUse = true }
+  undoWorkshop() { this.workshopUndo = true }
+  rotateWorkshop() { this.workshopTurn = (this.workshopTurn + 1) % 4 }
+
   reset() {
     this.stick.set(0, 0)
     this.pressed.clear()
     this.mousePointer = null
     this.touchSpray = this.aiming = this.dash = false
+    this.workshopUse = this.workshopUndo = false
+    this.workshopPoint = null
   }
 
   dispose() {

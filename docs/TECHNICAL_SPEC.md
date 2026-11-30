@@ -24,3 +24,13 @@ Aim desktop 60 FPS, lower-end mobile 30 FPS; initial compressed transfer ideally
 
 ## Post-MVP
 Online multiplayer requires authoritative server (Colyseus or equivalent), room codes, input validation, anti-cheat/rate limits, state replication, interpolation/reconciliation, disconnect/reconnect, deployment and privacy review. Never label local bots as online. Global leaderboard needs validated server scores. Add map packs, native wrapper (e.g. Capacitor) or Android distribution only after validation. No guarantee of app store approval.
+
+Sandbox stores one modular section per cell in the fixed 60 Hz simulation. Bridge decks edit three cells atomically. Character grounding reads ramp and platform surfaces, and the edited grid blocks character and prop movement. Cap interactive props at 24, pooled debris at 72 and undo at 48 edits. Only dirty 5 × 5 render chunks rebuild static instances. Debris uses gravity, drag, bounce and a short lifetime. Props resolve simple planar contacts. Original GLBs keep their existing roles.
+
+## Milestone dependencies
+
+- **3A–3B** Add Sandbox commands, collision and cameras, then stagger Classic decision updates and compare seeded outcomes across difficulty settings.
+- **4A** Consume simulation events into capped Chaos gain. Use seeded, ruleset-aware offers and simulation timers for activation, cooldown and expiry. **4B** Use a seeded event director with distinct warning, active and recovery windows. Limit concurrent effects and exclude spawn zones.
+- **4C** Define challenge objectives, tool masks, scoring and clocks as data. Key daily seeds by UTC date and save records through a versioned local schema.
+- **5–6** Layer original game-feel cues on simulation events, profile graphics quality and add offline installation after measuring production builds on devices.
+- **7** Generate result cards locally. Rank highlight markers from simulation events and evaluate canvas capture and MediaRecorder for an optional short rolling buffer. Gate capture on measured frame time, codec availability and a strict memory cap.

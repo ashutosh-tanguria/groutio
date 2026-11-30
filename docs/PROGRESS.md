@@ -7,9 +7,10 @@ Updated 30 November 2026.
 | 0 Scaffold | Verified | Pinned TypeScript, Vite, Three.js, React, Vitest and Playwright with npm lockfile. |
 | 1 Vertical slice | Verified | Original one-bot Practice, repair, direct paint, supply, dash, pause and restart are still available. |
 | 2 Classic | Verified in Chromium | Timed rounds, loop capture, contest and trail interruption, rival crews, economy, destructible barricades, standings and replay. |
-| 3 Sandbox and content | Next | Sandbox, ten powers, original skins, events and expanded audio. |
-| 4 UI and PWA | Planned | Local preferences and progress, accessibility pass, install and offline behavior. |
-| 5 Release | Planned | Hardware and browser coverage, performance measurements and release package. |
+| 3A Sandbox | Verified in Chromium | Untimed workshop with destructible modules, construction, physics, camera modes and reset. |
+| 3B Classic rivals | Next | Personalities, difficulty, recovery and seeded balance checks. |
+| 4A–4C Chaos, events and challenges | Planned | Three starting powers, then a seeded event director and local progression. |
+| 5–7 Polish, mobile and launch | Planned | Game feel, mobile performance and PWA, share cards and optional recording. |
 
 ## Classic rules and implementation
 
@@ -30,4 +31,10 @@ Updated 30 November 2026.
 
 Classic runs locally against bots on Grout Nagar. Human balance tuning, physical-device play, other browsers and frame-rate targets remain unverified. The fixed-step clock caps catch-up at half a second after a stall. The ten powers, Sandbox, persistent progression and PWA remain later milestones.
 
-Start Phase 3 by adding Sandbox as a separate untimed ruleset using the existing movement, spray, terrain and repair systems. Add optional AI, unlimited supply, building/reset controls and a free camera, then layer in the ten powers with cooldown and interaction tests.
+### Phase 3A workshop
+
+- Sandbox has its own untimed rules. Break and grout-repair brick sections, place walls, ramps, platforms and three-cell bridges, and spawn or remove crates and barrels. Gravity, unlimited grout, neighborhood NPCs and a rival foreman are live settings. Undo covers placement and removal. Reset rebuilds the starter yard. Isometric, third-person and free camera are available on desktop and touch.
+- Collision derives from the edited grid. Interactive props use planar impulse transfer. Characters and debris fall under configurable gravity. The workshop caps props at 24, debris at 72 and undo at 48 operations. Static editing updates only affected render chunks.
+- `npm test` passed 23 tests, `npm run build` passed typecheck and production bundling, and both Sandbox Playwright tests passed. Inspected Chromium captures of desktop destruction, third-person gameplay and touch portrait and landscape. Touch coverage is emulated. Workshop edits and settings last for the current session.
+
+Next, implement Phase 3B with differentiated Classic rivals, difficulty and safer respawns. Run multi-seed balance checks and the complete browser regression suite.

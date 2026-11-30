@@ -4,6 +4,7 @@ import {
   crews, tools, type ClassicOptions, type Phase, type Standing,
 } from './classic'
 import { ClassicRival } from './rival'
+import { Sandbox, type SandboxOptions, type SandboxTool, type WorkshopEvent } from './sandbox'
 import { Territory } from './territory'
 
 export { STEP } from './classic'
@@ -20,6 +21,7 @@ export interface Command {
   aimZ: number
   spray: boolean
   dash: boolean
+  workshop?: { tool: SandboxTool; turn: number; use: boolean; target?: { x: number; z: number }; undo: boolean }
 }
 
 export const idle: Command = { moveX: 0, moveZ: 0, aimX: 0, aimZ: -1, spray: false, dash: false }
@@ -30,6 +32,9 @@ export interface Worker {
   z: number
   prevX: number
   prevZ: number
+  y: number
+  prevY: number
+  vy: number
   aimX: number
   aimZ: number
   moving: boolean
@@ -40,6 +45,7 @@ export interface Worker {
   dashTime: number
   dashX: number
   dashZ: number
+  dashHit: number
   sprayCooldown: number
   nextDirect: number
   home: number
@@ -58,7 +64,7 @@ export interface Worker {
 
 export interface GameEvent {
   kind: 'paint' | 'repair' | 'refill' | 'dash' | 'empty' | 'capture' | 'cut' | 'respawn'
-    | 'upgrade' | 'pickup' | 'break' | 'rebuild' | 'countdown' | 'start' | 'finish'
+    | 'upgrade' | 'pickup' | 'break' | 'rebuild' | 'countdown' | 'start' | 'finish' | WorkshopEvent
   x: number
   z: number
   team: number
@@ -68,8 +74,9 @@ export interface GameEvent {
 
 const worker = (id: number, x: number, z: number): Worker => ({
   id, x, z, prevX: x, prevZ: z, aimX: 0, aimZ: id === 1 ? -1 : 1,
+  y: 0, prevY: 0, vy: 0,
   moving: false, spraying: false, supply: tools[0].capacity, repairs: 0,
-  dash: 0, dashTime: 0, dashX: 0, dashZ: 0, sprayCooldown: 0, nextDirect: 0,
+  dash: 0, dashTime: 0, dashX: 0, dashZ: 0, dashHit: -1, sprayCooldown: 0, nextDirect: 0,
   home: cellAt(x, z), path: [], respawnAt: 0, shieldUntil: 0, captured: 0, cuts: 0,
   xp: 0, tier: 0, combo: 0, comboUntil: 0, bestCombo: 0, reachedAt: 0,
 })
@@ -85,6 +92,7 @@ export class Simulation {
   readonly workers: Worker[]
   readonly events: GameEvent[] = []
   readonly classic: boolean
+  readonly sandbox?: Sandbox
   phase: Phase
   time = 0
   private ticks = 0
@@ -96,19 +104,25 @@ export class Simulation {
   private target = -1
   private randomState: number
 
-  constructor(seed = 93103, options?: ClassicOptions) {
-    const bots = options ? Math.round(Math.min(crews.length - 1, Math.max(0, finite(options.bots)))) : 1
+  constructor(seed = 93103, options?: ClassicOptions, workshop?: SandboxOptions) {
+    const bots = options ? Math.round(Math.min(crews.length - 1, Math.max(0, finite(options.bots))))
+      : workshop ? 3 : 1
     this.classic = !!options
-    this.phase = options ? 'countdown' : 'practice'
+    this.phase = options ? 'countdown' : workshop ? 'sandbox' : 'practice'
     this.duration = options ? Math.round(Math.min(300, Math.max(1, finite(options.seconds))) / STEP) : 0
     this.territory = new Territory(bots + 1)
     this.previousCounts = new Uint16Array(bots + 2)
     this.randomState = seed >>> 0
     this.workers = crews.slice(0, bots + 1).map(({ x, z }, i) => worker(i + 1, x + .5, z + .5))
+    if (workshop) {
+      this.sandbox = new Sandbox(workshop, this.blocked, () => this.random())
+      this.workers.splice(1)
+      this.configureWorkshop(workshop)
+    }
     this.rivals = options ? this.workers.slice(1).map(actor => new ClassicRival(actor.id, () => this.random())) : []
     for (const [x, z] of potholes) this.damage[cellAt(x, z)] = 1
     if (options) for (const [x, z] of barricades) this.props[cellAt(x, z)] = 1
-    for (const actor of this.workers) {
+    for (const actor of this.sandbox ? [] : this.workers) {
       for (const cell of [actor.home, ...neighbors[actor.home]]) {
         this.territory.claim(cell, actor.id, 0, options ? SPAWN_SHIELD : PROTECTION, -1)
       }
@@ -124,6 +138,19 @@ export class Simulation {
   get dirty() { return this.territory.dirty }
   get countdown() { return this.phase === 'countdown' ? Math.ceil(COUNTDOWN - this.ticks * STEP) : 0 }
   get remaining() { return Math.max(0, (this.duration - (this.phase === 'countdown' ? 0 : this.ticks)) * STEP) }
+
+  configureWorkshop(options: SandboxOptions) {
+    if (!this.sandbox) return
+    this.sandbox.configure(options)
+    const visitors = new Map(this.workers.slice(1).map(actor => [actor.id, actor]))
+    this.workers.splice(1)
+    for (const [id, x, z, enabled] of [[2, 10.5, 12.5, options.rival], [3, 5.5, 20.5, options.locals],
+      [4, 24.5, 20.5, options.locals]] as const) {
+      if (!enabled) continue
+      const spawn = this.sandbox.walkable(x, z, 0, BODY_RADIUS) ? [x, z] : [this.workers[0].x, this.workers[0].z]
+      this.workers.push(visitors.get(id) ?? worker(id, spawn[0], spawn[1]))
+    }
+  }
 
   step(command: Command) {
     this.events.length = 0
@@ -150,8 +177,10 @@ export class Simulation {
         const rival = this.rivals[actor.id - 2]
         const command = actor.respawnAt ? idle : rival.command(this, actor)
         this.updateWorker(actor, command, rival.speed)
-      } else this.updateWorker(actor, this.aiCommand(), 3.15)
+      } else if (this.sandbox) this.updateWorkshopVisitor(actor)
+      else this.updateWorker(actor, this.aiCommand(), 3.15)
     }
+    this.sandbox?.step()
     for (const actor of this.workers) {
       if (this.counts[actor.id] !== this.previousCounts[actor.id]) actor.reachedAt = this.ticks
     }
@@ -188,6 +217,7 @@ export class Simulation {
 
   passable(cell: number) {
     return this.blocked[cell] === 0 && this.props[cell] !== 1
+      && (!this.sandbox || Number.isFinite(this.sandbox.surface(cellX(cell), cellZ(cell))))
   }
 
   private updateWorker(actor: Worker, command: Command, speed: number) {
@@ -210,11 +240,13 @@ export class Simulation {
     }
     actor.prevX = actor.x
     actor.prevZ = actor.z
+    actor.prevY = actor.y
     actor.dash = Math.max(0, actor.dash - STEP)
     actor.dashTime = Math.max(0, actor.dashTime - STEP)
     if (command.dash && actor.dash === 0) {
       actor.dash = 1.45
       actor.dashTime = .18
+      actor.dashHit = -1
       actor.dashX = magnitude > .1 ? mx / magnitude : actor.aimX
       actor.dashZ = magnitude > .1 ? mz / magnitude : actor.aimZ
       this.emit('dash', actor)
@@ -225,16 +257,36 @@ export class Simulation {
     const x = actor.x + dx * STEP
     const z = actor.z + dz * STEP
     if (burst && this.classic) this.breakProp(actor, cellAt(x + actor.dashX * BODY_RADIUS, z + actor.dashZ * BODY_RADIUS))
+    const sandbox = this.sandbox
+    const impact = (kind: WorkshopEvent, x: number, z: number) => this.emit(kind, actor, x, z)
+    if (sandbox && burst && actor.id === 1) {
+      const cell = cellAt(x + actor.dashX * BODY_RADIUS, z + actor.dashZ * BODY_RADIUS)
+      if (cell !== actor.dashHit && sandbox.pieces[cell]?.kind === 'wall' && actor.y < 1.8) {
+        sandbox.hit(cell, this.workers, impact)
+        actor.dashHit = cell
+      }
+    }
+    const canMove = (x: number, z: number) => sandbox
+      ? sandbox.walkable(x, z, actor.y, BODY_RADIUS)
+        && (actor.y >= .65 || sandbox.contact(x, z, burst ? actor.dashX : moveX, burst ? actor.dashZ : moveZ, burst && actor.id === 1, impact))
+      : this.walkable(x, z)
     const start = cellAt(actor.x, actor.z)
-    if (this.walkable(x, actor.z)) actor.x = x
+    if (canMove(x, actor.z)) actor.x = x
     const middle = cellAt(actor.x, actor.z)
     if (this.classic && middle !== start) this.cross(actor, middle, start)
     if (actor.respawnAt) return
-    if (this.walkable(actor.x, z)) actor.z = z
+    if (canMove(actor.x, z)) actor.z = z
     const end = cellAt(actor.x, actor.z)
     if (this.classic && end !== middle) this.cross(actor, end, middle)
     if (actor.respawnAt) return
     actor.moving = Math.abs(actor.x - actor.prevX) + Math.abs(actor.z - actor.prevZ) > .001
+    if (sandbox) {
+      const surface = sandbox.surface(actor.x, actor.z)
+      actor.y = Math.max(surface, actor.y + actor.vy * STEP)
+      actor.vy = actor.y === surface ? 0 : actor.vy - sandbox.options.gravity * STEP
+      if (actor.id !== 1) return
+      if (sandbox.options.unlimited) actor.supply = tools[actor.tier].capacity
+    }
 
     const atDepot = depots.some(depot => Math.hypot(depot.x - actor.x, depot.z - actor.z) < 1.15)
     const capacity = tools[actor.tier].capacity
@@ -253,6 +305,22 @@ export class Simulation {
       if (Math.floor(before / 20) !== Math.floor(actor.supply / 20)) this.emit('refill', actor)
     }
     actor.sprayCooldown = Math.max(0, actor.sprayCooldown - STEP)
+    if (sandbox) {
+      const edit = command.workshop
+      actor.spraying = !!edit && edit.tool === 'grout' && command.spray && actor.supply >= 1
+      if (!edit) return
+      if (edit.undo) sandbox.undo(actor, this.workers, impact)
+      const target = sandbox.resolveTarget(actor, this.workers, edit.tool, edit.turn, edit.target?.x, edit.target?.z)
+      sandbox.target = target
+      if (edit.tool !== 'grout') {
+        if (edit.use) sandbox.action(actor, this.workers, edit.tool, target, impact)
+      } else if ((command.spray || edit.use) && actor.supply >= 1 && actor.sprayCooldown === 0) {
+        actor.sprayCooldown = .18
+        if (target.valid) sandbox.action(actor, this.workers, edit.tool, target, impact)
+        else this.spray(actor)
+      }
+      return
+    }
     actor.spraying = command.spray && actor.supply >= 1
     if (!command.spray || actor.sprayCooldown > 0) return
     actor.sprayCooldown = SPRAY_INTERVAL
@@ -282,6 +350,13 @@ export class Simulation {
         const along = dx * actor.aimX + dz * actor.aimZ
         const across = Math.abs(dx * actor.aimZ - dz * actor.aimX)
         if (along < -.18 || along > reach || across > brush || !this.clearLine(actor.x, actor.z, x + .5, z + .5)) continue
+        if (this.sandbox) {
+          if (this.damage[cell]) {
+            if (!this.sandbox.options.unlimited) actor.supply--
+            this.repair(actor, cell)
+          }
+          continue
+        }
         if (this.classic) {
           if (this.cutTrail(actor, cell)) {
             actor.supply--
@@ -466,6 +541,26 @@ export class Simulation {
       }
     }
     return this.target < 0 ? idle : this.steer(bot, cellX(this.target), cellZ(this.target), true, 1.9)
+  }
+
+  private updateWorkshopVisitor(actor: Worker) {
+    const player = this.workers[0]
+    if (this.sandbox?.options.rival && actor.id === 2) {
+      const distance = Math.hypot(player.x - actor.x, player.z - actor.z)
+      const command = this.steer(actor, player.x, player.z, false, .78)
+      this.updateWorker(actor, command, 2.75)
+      if (distance < 1.15 && player.y < .35 && actor.dash === 0 && !player.dashTime) {
+        actor.dash = 3.7
+        player.dashX = (player.x - actor.x) / Math.max(.1, distance)
+        player.dashZ = (player.z - actor.z) / Math.max(.1, distance)
+        player.dashTime = .12
+        this.emit('shove', player)
+      }
+      return
+    }
+    const turn = this.time * .62 + actor.id * 2
+    this.updateWorker(actor, this.steer(actor, cellX(actor.home) + Math.cos(turn) * 2.2,
+      cellZ(actor.home) + Math.sin(turn) * 1.6, false, .4), 1.85)
   }
 
   steer(actor: Worker, x: number, z: number, spray: boolean, stop: number): Command {
