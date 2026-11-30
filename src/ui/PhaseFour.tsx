@@ -1,3 +1,4 @@
+import { decodeTouch, touchDefaults, type TouchSettings } from '../game/input/touchSettings'
 import { audioDefaults, type AudioMix } from '../game/audio'
 import { graphicsPresets, graphicsQuality, type GraphicsQuality } from '../game/render/quality'
 import { useEffect, useState } from 'react'
@@ -10,14 +11,19 @@ import type { Score, Session } from '../game/session'
 
 export type Hub = 'challenges' | 'daily' | 'cosmetics' | 'stats' | 'settings'
 export interface Presentation extends AudioMix {
+  touch: TouchSettings
   reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean; aura: boolean
 }
 const channels = [
   ['volume', 'Master volume'], ['music', 'Music'], ['effects', 'Effects'], ['dialogue', 'Dialogue'], ['ambient', 'Ambient'],
 ] as const
 const presentKey = 'grout.presentation'
+export function defaultPresentation(): Presentation {
+  return { touch: { ...touchDefaults }, graphics: 'auto', coaching: true, aura: true, ...audioDefaults, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true }
+}
+
 export function loadPresentation(): Presentation {
-  const defaults: Presentation = { graphics: 'auto', coaching: true, aura: true, ...audioDefaults, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true }
+  const defaults = defaultPresentation()
   try {
     const saved = JSON.parse(localStorage.getItem(presentKey) ?? 'null')
     if (!saved) return defaults
@@ -26,7 +32,7 @@ export function loadPresentation(): Presentation {
       const value = saved[key]
       if (typeof value === 'number' && Number.isFinite(value)) mix[key] = Math.max(0, Math.min(1, value))
     }
-    return { ...mix, graphics: graphicsQuality(saved.graphics), coaching: saved.coaching !== false, aura: saved.aura !== false, reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced,
+    return { ...mix, touch: decodeTouch(saved.touch), graphics: graphicsQuality(saved.graphics), coaching: saved.coaching !== false, aura: saved.aura !== false, reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced,
       shake: typeof saved.shake === 'boolean' ? saved.shake : defaults.shake }
   } catch {
     return defaults
@@ -38,7 +44,7 @@ export function savePresentation(settings: Presentation) {
 }
 
 export function PresentationControls({ value, update }: { value: Presentation; update: (settings: Presentation) => void }) {
-  return <fieldset className="presentation-settings">
+  return <><fieldset className="presentation-settings">
     <legend>Presentation</legend>
     <label>Graphics <select value={value.graphics} onChange={event => update({ ...value, graphics: graphicsQuality(event.target.value) })}>
       {Object.entries(graphicsPresets).map(([key, preset]) => <option key={key} value={key}>{preset.title}</option>)}
@@ -50,6 +56,29 @@ export function PresentationControls({ value, update }: { value: Presentation; u
     <label><input type="checkbox" checked={value.aura} onChange={event => update({ ...value, aura: event.target.checked })} /> Aura captions</label>
     <label><input type="checkbox" checked={value.shake} onChange={event => update({ ...value, shake: event.target.checked })} /> Screen shake</label>
   </fieldset>
+    <details className="mobile-settings">
+      <summary>Touch controls</summary>
+      <fieldset className="presentation-settings" aria-label="Touch controls">
+        <label>Joystick position <select value={value.touch.floating ? 'floating' : 'fixed'}
+          onChange={event => update({ ...value, touch: { ...value.touch, floating: event.target.value === 'floating' } })}>
+          <option value="fixed">Fixed</option><option value="floating">Floating</option>
+        </select></label>
+        {([
+          ['stickSize', 'Joystick size', 72, 112, 4], ['sensitivity', 'Joystick sensitivity', .65, 1.6, .05],
+          ['deadZone', 'Joystick dead zone', .04, .3, .01], ['aimAssist', 'Casual repair assist', 0, 1, .05],
+          ['cameraSensitivity', 'Free camera sensitivity', .5, 2, .05],
+        ] as const).map(([key, label, min, max, step]) => <label key={key}>{label}
+          <input type="range" min={min} max={max} step={step} value={value.touch[key]}
+            onChange={event => update({ ...value, touch: { ...value.touch, [key]: Number(event.target.value) } })} />
+        </label>)}
+        <label><input type="checkbox" checked={value.touch.leftHanded}
+          onChange={event => update({ ...value, touch: { ...value.touch, leftHanded: event.target.checked } })} /> Left-handed layout</label>
+        {typeof navigator.vibrate === 'function' && <label><input type="checkbox" checked={value.touch.haptics}
+          onChange={event => update({ ...value, touch: { ...value.touch, haptics: event.target.checked } })} /> Haptic feedback</label>}
+      </fieldset>
+    </details>
+    <button className="quiet-button" onClick={() => update(defaultPresentation())}>Reset settings to defaults</button>
+  </>
 }
 
 const headings: Record<Hub, string> = {

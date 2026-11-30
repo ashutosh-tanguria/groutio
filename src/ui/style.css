@@ -803,3 +803,47 @@ select:focus-visible, summary:focus-visible { outline: 3px solid #299981; outlin
   .desktop-input { display: none; }
   .touch-input { display: inline; }
 }
+
+.game-shell { height: 100vh; height: 100dvh; }
+.state-menu .arena canvas { touch-action: auto; }
+.live-ladder .standings-toggle { display: none; }
+.mobile-settings summary { cursor: pointer; padding-block: 8px; font-weight: 800; }
+.state-menu .menu, .hub {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+@media (min-width: 900px) {
+  .state-menu .menu { padding-left: max(clamp(34px, 5.2vw, 86px), env(safe-area-inset-left)); padding-right: max(clamp(25px, 3.3vw, 65px), env(safe-area-inset-right)); }
+}
+.pause-menu, .result-menu {
+  max-width: calc(100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right)));
+  max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+}
+@media (pointer: coarse) {
+  .hud { left: max(9px, env(safe-area-inset-left)); right: max(9px, env(safe-area-inset-right)); }
+  .icon-button, .menu .quiet-button, .menu .extra-modes button, .hub button, .mobile-settings summary { min-height: 44px; }
+  .icon-button { min-width: 44px; }
+  .touch-controls.left-handed { flex-direction: row-reverse; }
+  .left-handed .touch-actions { flex-direction: row-reverse; }
+  .touch-controls .joystick { width: var(--stick-size); height: var(--stick-size); border: 0; background: transparent; }
+  .stick-face { position: absolute; display: grid; place-items: center; width: var(--stick-size); height: var(--stick-size);
+    border-radius: 50%; border: 2px solid #24343a9c; background: #fff4dbc4; pointer-events: none; }
+  .floating-stick .joystick { width: calc(var(--stick-size) + 48px); height: calc(var(--stick-size) + 40px); margin-inline: -9px; margin-bottom: -8px; }
+  .floating-stick .stick-face { opacity: .8; }
+  .joystick:active .stick-face { opacity: 1; }
+  .touch-actions button:active { transform: translateY(2px); box-shadow: 0 1px var(--ink); }
+  .live-ladder .standings-toggle { display: block; min-height: 44px; border: 0; background: var(--paper); font-size: .72rem; font-weight: 850; }
+  .live-ladder:not(.expanded) .entrant:not(.you) { display: none; }
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  .bottom-hud { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--stick-size) + 14px); }
+  .classic .chaos-panel, .sandbox:not(.brainrot) .chaos-panel {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--stick-size) + 102px);
+  }
+  .classic .toast, .sandbox:not(.brainrot) .toast {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--stick-size) + 177px);
+  }
+  .classic .round-feedback { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--stick-size) + 28px); max-width: 39%; }
+  .sandbox .world-menu { right: max(12px, env(safe-area-inset-right)); }
+}

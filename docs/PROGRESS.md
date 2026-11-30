@@ -130,3 +130,9 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - Quick Play starts a seeded 90-second Brainrot session. The director limits concurrent encounters, offers powers, and scores actual play with variety bonuses and per-category caps. ASMR has six untimed projects, four grout colors, camera and audio controls, optional progress, instant restart and PNG export. Nine absurd props appear across Brainrot, Sandbox and ASMR. Nearby visitors and optional Aura captions react to real actions.
 - Typecheck, production build, byte-identical GLB generation, 101 unit tests and 16 Chromium scenarios passed. All twelve challenges now have successful deterministic traces. Browser evidence covers Brainrot scoring and replay, touch restoration and rotation, saved modes, result downloads and the real-time Sandbox soundtrack fix.
 - [Phase 5 evidence and limitations](PHASE_5.md) records measurements and visual captures. Independent human playtests, physical-device checks and the native share sheet remain open. Start Phase 6 on the local `Ship Brainrot and Grout ASMR` commit with installable PWA/offline behavior and physical-device QA.
+
+## Phase 6A mobile controls
+
+- Added configurable fixed/floating touch sticks and mirrored layout, casual repair aim assist, free-camera drag, optional supported haptics, compact standings and safe-area and resize fixes. The controls reset on rotation, focus loss and cancellation.
+- Production build/typecheck and 103 unit tests passed. All 17 Chromium scenarios passed. Rechecked mobile settings, Brainrot and ASMR after the canvas resize fix and inspected both orientations. Physical-device checks are open.
+- Next checkpoint profiles startup and 15-rival Classic, then tunes adaptive rendering and resource lifecycle.

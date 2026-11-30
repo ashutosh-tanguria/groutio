@@ -1,3 +1,4 @@
+import type { TouchSettings } from './input/touchSettings'
 import { restorationTypes, type CasualMode, type CasualOptions, type GroutColor, type RestorationId } from './core/restoration'
 import { locals } from './core/brainrot'
 import type { GraphicsQuality } from './render/quality'
@@ -82,6 +83,7 @@ export class Session {
   private casualSeed = Math.floor(Math.random() * 0x100000000)
   private aura = true
   private nextAura = 0
+  private nextVibration = 0
   private motion = matchMedia('(prefers-reduced-motion: reduce)').matches
   private recorded = false
   private personalRecord = ''
@@ -97,7 +99,11 @@ export class Session {
     private readonly onDiscovery: (id: SecretId) => void, private readonly onCoachDone: () => void,
     private readonly onAura: (line: string) => void) {
     this.scene = new GameScene(host)
-    this.controls = new Controls(this.scene.canvas, () => this.mode === 'game', () => !!this.game.sandbox)
+    this.controls = new Controls(this.scene.canvas, () => this.mode === 'game', () => !!this.game.sandbox, (x, y) => {
+      if (this.workshopView !== 'free' || !this.game.sandbox) return false
+      this.scene.dragCamera(x * this.controls.touch.cameraSensitivity, y * this.controls.touch.cameraSensitivity)
+      return true
+    })
   }
 
   async load() {
@@ -124,7 +130,7 @@ export class Session {
       this.coachStep = 0
       this.subtitles = new SubtitleGate()
       this.highlights.length = 0
-      this.nextAura = 0
+      this.nextAura = this.nextVibration = 0
       if (options !== undefined) this.options = options
       const current = mode === 'game' ? this.options : null
       const casual = current && 'casual' in current ? current : undefined
@@ -156,7 +162,8 @@ export class Session {
     this.report()
   }
 
-  configurePresentation(settings: AudioMix & { reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean; aura: boolean }, cosmetic: CosmeticId) {
+  configurePresentation(settings: AudioMix & { touch: TouchSettings; reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean; aura: boolean }, cosmetic: CosmeticId) {
+    this.controls.touch = settings.touch
     this.motion = settings.reduced
     this.aura = settings.aura
     this.scene.configure(settings.reduced, settings.shake, cosmetic, settings.graphics)
@@ -266,6 +273,15 @@ export class Session {
       }
       const loss = event.kind === 'finish' && !this.game.casual && (this.game.challenge
         ? this.game.challenge.result.status === 'failed' : this.game.standings()[0]?.id !== 1)
+      if (this.controls.touch.haptics && this.game.time >= this.nextVibration && typeof navigator.vibrate === 'function') {
+        const strength = event.kind === 'finish' && !loss ? 55 : event.kind === 'power' || event.kind === 'smash'
+          || event.kind === 'break' || event.kind === 'capture' && (event.value ?? 0) >= 10 ? 30
+          : event.kind === 'repair' || event.kind === 'transform' ? 12 : 0
+        if (strength) {
+          navigator.vibrate(strength)
+          this.nextVibration = this.game.time + .25
+        }
+      }
       this.audio.play(loss ? 'loss' : event.kind, (event.x - this.game.workers[0].x) / 8)
       if (event.kind === 'secret' && event.secret) {
         this.onDiscovery(event.secret)

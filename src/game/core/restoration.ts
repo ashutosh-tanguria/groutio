@@ -74,7 +74,7 @@ export class Restoration {
     }
   }
 
-  spray(actor: Worker, time: number, point: { x: number; z: number } | undefined, clear: (x: number, z: number) => boolean) {
+  spray(actor: Worker, time: number, point: { x: number; z: number } | undefined, clear: (x: number, z: number) => boolean, assist = 0) {
     if (actor.y > .85) return
     let closest = 4.35
     let target: RestorationSite | undefined
@@ -84,7 +84,7 @@ export class Restoration {
       const dz = site.z - actor.z
       const distance = Math.hypot(dx, dz)
       if (distance >= closest || point && Math.hypot(point.x - site.x, point.z - site.z) > 1.2) continue
-      if (dx * actor.aimX + dz * actor.aimZ < -.1 || Math.abs(dx * actor.aimZ - dz * actor.aimX) > .63) continue
+      if (dx * actor.aimX + dz * actor.aimZ < -.1 || Math.abs(dx * actor.aimZ - dz * actor.aimX) > .63 + (point ? 0 : .85 * Math.max(0, Math.min(1, assist))) * Math.min(1, distance / 2)) continue
       if (!clear(site.x, site.z)) continue
       closest = distance
       target = site

@@ -262,6 +262,9 @@ export class GameScene {
   private initialized = false
   private disposed = false
   private aspect = 1
+  private width = 0
+  private height = 0
+  private resized = true
   private span = 19
   private previous: Simulation | null = null
   private shake = true
@@ -345,11 +348,9 @@ export class GameScene {
 
     this.resize = new ResizeObserver(() => {
       const { clientWidth: w, clientHeight: h } = host
-      this.aspect = w / Math.max(h, 1)
-      this.renderer.setSize(w, h)
-      this.updateProjection()
-      this.follow.aspect = this.aspect
-      this.follow.updateProjectionMatrix()
+      this.width = w
+      this.height = h
+      this.resized = true
     })
     this.resize.observe(host)
   }
@@ -414,12 +415,27 @@ export class GameScene {
     return target.set(x * Math.cos(yaw) + y * Math.sin(yaw), -x * Math.sin(yaw) + y * Math.cos(yaw))
   }
 
+  dragCamera(dx: number, dy: number) {
+    const direction = this.screenDirection(dx, dy, this.cameraDrag)
+    const units = this.span / Math.max(1, this.canvas.clientHeight)
+    this.pan(direction.x * units / .17, direction.y * units / .17)
+  }
+
+  private readonly cameraDrag = new T.Vector2()
+
   pan(x: number, z: number) {
     this.freeFocus.x = T.MathUtils.clamp(this.freeFocus.x + x * .17, 1, 29)
     this.freeFocus.z = T.MathUtils.clamp(this.freeFocus.z + z * .17, 2, 24)
   }
 
   render(game: Simulation, alpha: number, delta: number, elapsed: number, visualTime: number, mode: Mode, zoom: number, view: CameraView) {
+    if (this.resized && this.width && this.height) {
+      this.resized = false
+      this.aspect = this.width / this.height
+      this.renderer.setSize(this.width, this.height, false)
+      this.follow.aspect = this.aspect
+      this.follow.updateProjectionMatrix()
+    }
     const reset = game !== this.previous
     this.renderTime = mode === 'results' ? this.renderTime + delta : game.time
     if (reset) {
@@ -477,7 +493,7 @@ export class GameScene {
     }
     const free = view === 'free'
     const desiredSpan = (costume ? (this.aspect < .85 ? 8.7 : 7.4) : preview ? (this.aspect < .85 ? 7.1 : 6.1) : results ? (this.aspect < .85 ? 27 : 23)
-      : zoom * (free ? 22 : game.casual === 'asmr' ? (this.aspect < .85 ? 15 : 12.8) : this.aspect < .85 ? 18 : 15.6) * (actor.radius > .4 ? 1.19 : 1)) - this.bump
+      : zoom * (free ? 22 : game.casual === 'asmr' ? (this.aspect < .85 ? 15 : 12.8) : this.aspect < .85 ? Math.min(21, Math.max(17.7, 8.4 / this.aspect)) : 15.6) * (actor.radius > .4 ? 1.19 : 1)) - this.bump
     this.bump = T.MathUtils.damp(this.bump, 0, 5, delta)
     const lead = mode === 'game' && !free && !this.motion && !actor.respawnAt ? .12 * 30 : 0
     const mounted = actor.chaos.active?.id === 'loader' || actor.chaos.active?.id === 'buffalo'

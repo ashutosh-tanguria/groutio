@@ -1,5 +1,6 @@
+import type { TouchSettings } from '../game/input/touchSettings'
 import { CasualClock, CasualResults, RestorationHud } from './CasualHud'
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Session, type GameOptions, type Mode, type Score } from '../game/session'
 import { DEFAULT_CLASSIC, RIVAL_COUNTS, ROUND_LENGTHS, tools, type ClassicOptions } from '../game/core/classic'
 import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool } from '../game/core/sandbox'
@@ -32,22 +33,42 @@ const initial: Score = {
   exposed: false, respawn: 0, shield: false, xp: 0, tier: 0, combo: 0, captured: 0, cuts: 0, bestCombo: 0,
 }
 
-function TouchControls({ session, dash, workshop, rocket, calm }: { session: Session; dash: number; workshop?: SandboxTool; rocket: boolean; calm: boolean }) {
+function TouchControls({ session, dash, workshop, rocket, calm, settings }: { session: Session; dash: number; workshop?: SandboxTool; rocket: boolean; calm: boolean; settings: TouchSettings }) {
   const stick = useRef<number | null>(null)
   const spray = useRef<number | null>(null)
+  const lift = useRef<number | null>(null)
+  const [pad, setPad] = useState({ x: 0, y: 0 })
+  const origin = useRef({ x: 0, y: 0 })
   const [thumb, setThumb] = useState({ x: 0, y: 0 })
+  const { controls } = session
+  useEffect(() => {
+    const reset = () => {
+      stick.current = spray.current = lift.current = null
+      controls.reset()
+      setThumb({ x: 0, y: 0 })
+      setPad({ x: 0, y: 0 })
+    }
+    window.addEventListener('resize', reset)
+    window.addEventListener('blur', reset)
+    document.addEventListener('fullscreenchange', reset)
+    return () => {
+      window.removeEventListener('resize', reset)
+      window.removeEventListener('blur', reset)
+      document.removeEventListener('fullscreenchange', reset)
+    }
+  }, [controls])
   const move = (event: PointerEvent<HTMLDivElement>) => {
     if (stick.current !== event.pointerId) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    const x = event.clientX - rect.left - rect.width / 2
-    const y = event.clientY - rect.top - rect.height / 2
-    const radius = Math.max(37, Math.hypot(x, y))
+    const x = event.clientX - origin.current.x
+    const y = event.clientY - origin.current.y
+    const radius = Math.max(settings.stickSize * .44, Math.hypot(x, y))
     session.controls.stick.set(x / radius, y / radius)
-    setThumb({ x: x / radius * 29, y: y / radius * 29 })
+    setThumb({ x: x / radius * settings.stickSize * .34, y: y / radius * settings.stickSize * .34 })
   }
   const endMove = (event: PointerEvent<HTMLDivElement>) => {
     if (stick.current !== event.pointerId) return
     stick.current = null
+    setPad({ x: 0, y: 0 })
     session.controls.stick.set(0, 0)
     setThumb({ x: 0, y: 0 })
   }
@@ -56,27 +77,43 @@ function TouchControls({ session, dash, workshop, rocket, calm }: { session: Ses
     spray.current = null
     session.controls.touchSpray = false
   }
-  return <div className="touch-controls">
+  const endLift = (event: PointerEvent<HTMLButtonElement>) => {
+    if (lift.current !== event.pointerId) return
+    lift.current = null
+    controls.touchLift = false
+  }
+  return <div className={`touch-controls${settings.leftHanded ? ' left-handed' : ''}${settings.floating ? ' floating-stick' : ''}`}
+>
     <div className="joystick" role="group" aria-label="Move and aim"
       onPointerDown={event => {
         if (stick.current !== null) return
+        const rect = event.currentTarget.getBoundingClientRect()
+        const x = event.clientX - rect.left - rect.width / 2
+        const y = event.clientY - rect.top - rect.height / 2
+        origin.current = settings.floating ? { x: event.clientX, y: event.clientY }
+          : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+        if (settings.floating) setPad({ x, y })
         stick.current = event.pointerId
         event.currentTarget.setPointerCapture(event.pointerId)
         move(event)
       }}
       onPointerMove={move} onPointerUp={endMove} onPointerCancel={endMove} onLostPointerCapture={endMove}>
+      <div className="stick-face" style={{ translate: `${pad.x}px ${pad.y}px` }}>
       <span className="joystick-thumb" style={{ transform: `translate(${thumb.x}px, ${thumb.y}px)` }} />
       <span className="touch-label">MOVE / AIM</span>
+      </div>
     </div>
     <div className="touch-actions">
       {!calm && <button className="touch-dash" aria-label={rocket ? 'Hold to climb' : 'Dash'} disabled={!rocket && dash > 0}
         onPointerDown={event => {
           if (rocket) {
+            if (lift.current !== null) return
+            lift.current = event.pointerId
             event.currentTarget.setPointerCapture(event.pointerId)
             session.controls.touchLift = true
           } else session.controls.requestDash()
         }}
-        onLostPointerCapture={() => { session.controls.touchLift = false }}
+        onPointerUp={endLift} onPointerCancel={endLift} onLostPointerCapture={endLift}
         onClick={event => { if (!rocket && event.detail === 0) session.controls.requestDash() }}><Icon name="bolt" /></button>}
       <button className="touch-spray" aria-label={workshop && workshop !== 'grout' ? 'Use workshop tool' : 'Hold to spray'}
         onPointerDown={event => {
@@ -257,7 +294,7 @@ export function App() {
   const tool = tools[score.tier]
   const nextTool = tools[score.tier + 1]
   const progress = nextTool ? (score.xp - tool.xp) / (nextTool.xp - tool.xp) : 1
-  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${casual ? ' ' + casual : ''}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`} onClickCapture={event => {
+  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${casual ? ' ' + casual : ''}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`} style={{ '--stick-size': `${presentation.touch.stickSize}px` } as CSSProperties} onClickCapture={event => {
     if (mode === 'menu' && event.target instanceof Element && event.target.closest('button, summary')) {
       session.current?.audio.unlock()
       session.current?.audio.play('ui')
@@ -328,9 +365,9 @@ export function App() {
         onView={value => { if (session.current) session.current.workshopView = value; setWorkshopView(value) }}
         rotate={() => { session.current?.controls.rotateWorkshop(); host.current?.focus() }}
         undo={() => { session.current?.controls.undoWorkshop(); host.current?.focus() }} />}
-      {mode === 'game' && casual === 'brainrot' && score.remaining > 85 && <div className="casual-tip">
+      {mode === 'game' && casual === 'brainrot' && (score.remaining > 85 || !!score.chaos?.offer.length && (score.brainrot?.actions ?? 0) > 0 && score.remaining > 77) && <div className="casual-tip">
         <span className="desktop-input">WASD to move · Hold F or click to spray · Space to dash</span>
-        <span className="touch-input">Move with the stick · Hold Spray to fix things</span>
+        <span className="touch-input">{(score.brainrot?.actions ?? 0) > 0 ? 'Tap a power card to use it' : 'Move with the stick · Hold Spray to fix things'}</span>
       </div>}
       {mode === 'game' && casual === 'asmr' && session.current && score.restoration &&
         <RestorationHud score={score} session={session.current} show={showProject} toggle={() => setShowProject(!showProject)} />}
@@ -372,7 +409,7 @@ export function App() {
       {mode === 'game' && score.coach && <aside className="coach-tip" aria-label="Play tip">
         <span>{score.coach}</span><button onClick={() => session.current?.skipCoach()} aria-label="Skip play tips">×</button>
       </aside>}
-      {mode === 'game' && session.current && <TouchControls session={session.current} calm={casual === 'asmr'} rocket={score.chaos?.active === 'rocket'} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
+      {mode === 'game' && session.current && <TouchControls settings={presentation.touch} session={session.current} calm={casual === 'asmr'} rocket={score.chaos?.active === 'rocket'} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
     </>}
     <dialog ref={dialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="pause-title">
       {mode === 'paused' && <>

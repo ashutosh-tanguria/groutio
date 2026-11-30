@@ -4,12 +4,13 @@ import { type Command, type Worker } from '../core/simulation'
 import type { PowerId } from '../core/powers'
 import type { SandboxTool } from '../core/sandbox'
 
-const STICK_DEADZONE = .09
+import { stickMagnitude, touchDefaults } from './touchSettings'
 const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'Space'])
 
 export class Controls {
   readonly stick = new Vector2()
   touchSpray = false
+  touch = touchDefaults
   private readonly pressed = new Set<string>()
   private readonly pointer = new Vector2()
   private readonly movement = new Vector2()
@@ -18,6 +19,7 @@ export class Controls {
   private aiming = false
   private mousePointer: number | null = null
   private dash = false
+  private drag?: { id: number; x: number; y: number }
   touchLift = false
   private interact = false
   private finish = false
@@ -30,7 +32,7 @@ export class Controls {
   private workshopTurn = 0
   private workshopPoint: Vector2 | null = null
 
-  constructor(canvas: HTMLCanvasElement, active: () => boolean, workshop: () => boolean) {
+  constructor(canvas: HTMLCanvasElement, active: () => boolean, workshop: () => boolean, dragCamera: (dx: number, dy: number) => boolean) {
     const options = { signal: this.abort.signal }
     window.addEventListener('keydown', event => {
       if (active() && !event.repeat && event.code === 'KeyE' && !(event.target instanceof HTMLInputElement)) {
@@ -56,6 +58,13 @@ export class Controls {
     window.addEventListener('keyup', event => this.pressed.delete(event.code), options)
     canvas.addEventListener('pointerdown', event => {
       if (!active() || event.button !== 0) return
+      if (event.pointerType === 'touch' && dragCamera(0, 0)) {
+        if (!this.drag) {
+          this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+          canvas.setPointerCapture(event.pointerId)
+        }
+        return
+      }
       if (workshop()) {
         this.useWorkshop()
         this.workshopPoint = new Vector2(event.clientX, event.clientY)
@@ -68,13 +77,20 @@ export class Controls {
       }
     }, options)
     canvas.addEventListener('pointermove', event => {
+      if (active() && this.drag?.id === event.pointerId) {
+        dragCamera(this.drag.x - event.clientX, this.drag.y - event.clientY)
+        this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+      }
       if (active() && event.pointerType === 'mouse') {
         this.pointer.set(event.clientX, event.clientY)
         this.aiming = true
       }
     }, options)
     canvas.addEventListener('pointerleave', () => { if (this.mousePointer === null) this.aiming = false }, options)
-    const release = (event: PointerEvent) => { if (event.pointerId === this.mousePointer) this.mousePointer = null }
+    const release = (event: PointerEvent) => {
+      if (event.pointerId === this.mousePointer) this.mousePointer = null
+      if (event.pointerId === this.drag?.id) this.drag = undefined
+    }
     window.addEventListener('pointerup', release, options)
     window.addEventListener('pointercancel', release, options)
     canvas.addEventListener('lostpointercapture', release, options)
@@ -84,8 +100,7 @@ export class Controls {
   command(scene: GameScene, player: Worker, tool?: SandboxTool): Command {
     const has = (a: string, b: string) => Number(this.pressed.has(a) || this.pressed.has(b))
     const stickLength = this.stick.length()
-    const stickScale = stickLength > STICK_DEADZONE
-      ? (stickLength - STICK_DEADZONE) / ((1 - STICK_DEADZONE) * stickLength) : 0
+    const stickScale = stickLength ? stickMagnitude(stickLength, this.touch) / stickLength : 0
     const x = has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft') + this.stick.x * stickScale
     const z = has('KeyS', 'ArrowDown') - has('KeyW', 'ArrowUp') + this.stick.y * stickScale
     scene.screenDirection(x, z, this.movement)
@@ -116,6 +131,7 @@ export class Controls {
     this.workshopUse = this.workshopUndo = false
     this.workshopPoint = null
     return {
+      repairAssist: this.touchSpray ? this.touch.aimAssist : undefined,
       moveX: this.movement.x, moveZ: this.movement.y, aimX: ax, aimZ: az,
       spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash, workshop, restoration, power, worldEvent, ride, interact, finishChallenge, lift: this.pressed.has('Space') || this.touchLift,
     }
@@ -142,6 +158,7 @@ export class Controls {
   reset() {
     this.power = this.worldEvent = this.ride = this.restoration = undefined
     this.touchLift = this.interact = this.finish = false
+    this.drag = undefined
     this.stick.set(0, 0)
     this.pressed.clear()
     this.mousePointer = null

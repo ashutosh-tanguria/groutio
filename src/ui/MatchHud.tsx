@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { EarnedAchievements, resultTitle, ShareResults } from './PhaseFour'
 import { crews, type Standing } from '../game/core/classic'
 import type { Score } from '../game/session'
@@ -26,10 +27,16 @@ export function MatchTimer({ score }: { score: Score }) {
 }
 
 export function MatchLadder({ entries }: { entries: Standing[] }) {
+  const [expanded, setExpanded] = useState(false)
   const leading = entries.slice(0, 3)
   const player = entries.find(entry => entry.id === 1)
   if (player && player.rank > leading.length) leading.push(player)
-  return <div className="scoreboard match-ladder" aria-label="Live leaderboard"><Entrants entries={leading} /></div>
+  return <div className={`scoreboard match-ladder live-ladder${expanded ? ' expanded' : ''}`} aria-label="Live leaderboard">
+    <button className="standings-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? 'Hide standings' : player ? `Rank #${player.rank} · Standings` : 'Standings'}
+    </button>
+    <Entrants entries={leading} />
+  </div>
 }
 
 export function MatchResults({ score, name, replay, menu }: { score: Score; name: string; replay: () => void; menu: () => void }) {

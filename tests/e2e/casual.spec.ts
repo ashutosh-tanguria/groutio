@@ -75,6 +75,11 @@ test.describe('Restoration touch', () => {
     await page.clock.fastForward(240)
     await project.getByRole('button', { name: 'Show progress' }).tap()
     await expect(page.getByLabel('ASMR project progress')).toBeVisible()
+    await expect.poll(async () => {
+      await page.clock.fastForward(40)
+      return page.locator('.arena canvas').evaluate((canvas: HTMLCanvasElement) =>
+        Math.abs(canvas.width / canvas.height - canvas.clientWidth / canvas.clientHeight))
+    }).toBeLessThan(.01)
     await page.screenshot({ path: info.outputPath('asmr-landscape.png') })
     await project.getByRole('button', { name: 'Finish session' }).tap()
     await page.clock.fastForward(240)

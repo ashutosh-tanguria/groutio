@@ -24,6 +24,7 @@ const BODY_RADIUS = .31
 export interface Command {
   moveX: number
   moveZ: number
+  repairAssist?: number
   aimX: number
   aimZ: number
   spray: boolean
@@ -500,7 +501,7 @@ export class Simulation {
         actor.spraying = command.spray || !!edit?.use
         if (actor.spraying && actor.sprayCooldown === 0) {
           actor.sprayCooldown = .14
-          this.sprayExhibit(actor, edit?.target)
+          this.sprayExhibit(actor, edit?.target, command.repairAssist)
         }
         return
       }
@@ -513,7 +514,7 @@ export class Simulation {
         if (edit.use) sandbox.action(actor, this.workers, edit.tool, target, impact)
       } else if ((command.spray || edit.use) && actor.supply >= 1 && actor.sprayCooldown === 0) {
         actor.sprayCooldown = power?.id === 'trowel' ? .11 : this.brainrot ? .13 : .18
-        if (this.sprayExhibit(actor, edit.target)) return
+        if (this.sprayExhibit(actor, edit.target, command.repairAssist)) return
         if (target.valid) this.world.spray(this, actor)
         if (target.valid) sandbox.action(actor, this.workers, edit.tool, target, impact)
         else this.spray(actor)
@@ -532,7 +533,7 @@ export class Simulation {
 
   canFitPlayer(radius: number) { return this.fits(this.workers[0], radius) }
 
-  private sprayExhibit(actor: Worker, point: { x: number; z: number } | undefined) {
+  private sprayExhibit(actor: Worker, point: { x: number; z: number } | undefined, assist = 0) {
     const site = this.restoration?.spray(actor, this.time, point, (x, z) => {
       if (!this.clearLine(actor.x, actor.z, x, z)) return false
       const distance = Math.hypot(x - actor.x, z - actor.z)
@@ -542,7 +543,7 @@ export class Simulation {
         if (piece?.kind === 'wall' && piece.strength > 0) return false
       }
       return true
-    })
+    }, this.casual ? assist : 0)
     if (!site) return false
     const finished = site.finishedAt !== undefined
     if (finished) actor.repairs++
