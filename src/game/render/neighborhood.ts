@@ -108,9 +108,9 @@ export function buildNeighborhood(scene: T.Scene) {
   paved(29, 13.48, 1.94, 20.97, 0xf1d3a5)
   paved(15, 25, 29.92, 1.96, 0xf1d3a5)
   house(3.9, 1.02, 4.1, 2.15, 2.72, 0xe7936c, 0xac594e)
-  house(8.88, .91, 4.4, 1.92, 3.35, 0xf3c675, 0xb97948, 'GENERAL')
+  house(8.88, .91, 4.4, 1.92, 3.35, 0xf3c675, 0xb97948, 'UDHAAR GENERAL')
   house(14.15, .89, 4.72, 1.85, 3, 0x8abfb2, 0x4c8882)
-  house(19.47, .85, 4.45, 1.77, 3.68, 0xe49687, 0xac676e, 'POST')
+  house(19.47, .85, 4.45, 1.77, 3.68, 0xe49687, 0xac676e, 'SHARMA PARCELS')
   house(24.6, .94, 4.36, 2.01, 2.82, 0xb1b7df, 0x697baf)
   tree(.92, 5)
   tree(28.97, 4.5)
@@ -139,7 +139,7 @@ export function buildNeighborhood(scene: T.Scene) {
         cube(shade, sx, 1.76, front + .36, .332, .09, .83)
         cube(shade, sx, 1.67, front + .8, .332, .257, .085)
       }
-      sign('CHAI STOP', x, 2.02, front + .318, 2.4, .48, '#853e35')
+      sign('CHAI GALI', x, 2.02, front + .318, 2.4, .48, '#853e35')
       for (const dx of [-.64, -.37, .52, .72]) round(cream, x + dx, 1.12, front + .16, .12, .16)
       for (const dx of [-1.1, 1.1]) {
         round(ink, x + dx, .37, front + 1.06, .13, .34)
@@ -153,6 +153,7 @@ export function buildNeighborhood(scene: T.Scene) {
       cube(0x9c6547, x, .83, z + .49, 1.42, .26, .095)
       for (const dx of [-.53, .53]) cube(ink, x + dx, .42, z + .68, .11, .33, .36)
       planter(x + 2, z + .84)
+      sign('BHAINS JUNCTION', x, 1.33, z + .53, 2.24, .32, '#33594b')
     } else if (island.kind === 'yard') {
       for (let i = 0; i < 2; i++) {
         const bx = x - 1.51 + i * .18
@@ -161,11 +162,12 @@ export function buildNeighborhood(scene: T.Scene) {
         if (i === 0) cube(0xe2aa59, bx, .69, z - .64 + i * .76, .52, .31, .63)
       }
       for (const dx of [-1.38, 1.38]) cube(ink, x + dx, .56, z + .74, .09, .72, .1)
-      sign('WORK ZONE', x, .73, z + .81, 2.91, .29, '#483b35', '#ffcf72')
+      sign('GROUT RESEARCH', x, .73, z + .81, 2.91, .29, '#483b35', '#ffcf72')
     } else {
       round(0xb27058, x, .28, z, 1.7, .36)
       round(0x649b6d, x, .48, z, 1.42, .14)
       tree(x, z, .76)
+      sign('MISTRI CHOWK', x, 1.02, z + .72, 1.78, .31, '#854b39')
     }
   }
 
@@ -211,6 +213,41 @@ export function buildNeighborhood(scene: T.Scene) {
     cube(cream, x, 2.16, z + .37, .15, .06, .17)
   }
 
+  sign('THEKEDAAR COLONY', 14.15, 2.72, 1.85, 2.75, .4, '#345b57')
+  const marketX = 23.6
+  cube(0x8d5844, marketX, .51, 25.12, 2.45, .53, 1.05)
+  cube(0xe9ae67, marketX, .824, 25.12, 2.5, .13, 1.13)
+  for (const dx of [-1.1, 1.1]) cube(ink, marketX + dx, 1.33, 25.4, .08, 1.08, .08)
+  for (let i = 0; i < 8; i++) {
+    cube(i % 2 ? 0xf1cb78 : 0x6d9c79, marketX - 1.12 + i * .32, 1.9, 25.07, .33, .09, 1.18)
+    shape(crown, i % 2 ? 0xd66c4b : 0x76a455, marketX - 1 + i * .28, .98, 25.02, .27, .25, .42)
+  }
+  sign('POTHOLE MARKET', marketX, 1.62, 25.69, 2.36, .34, '#435b51')
+
+  const wirePoints: T.Vector3[] = []
+  for (const x of [1.48, 28.4]) {
+    for (const z of [7, 19]) {
+      round(0x70716b, x, 1.67, z, .11, 3.3)
+      cube(ink, x, 3.02, z, .61, .084, .11)
+    }
+    for (const offset of [-.23, .23]) for (let segment = 0; segment < 8; segment++) {
+      for (const step of [segment, segment + 1]) {
+        const t = step / 8
+        wirePoints.push(new T.Vector3(x + offset, 3.1 - .54 * Math.sin(t * Math.PI), 7 + 12 * t))
+      }
+    }
+  }
+  const wires = new T.LineSegments(new T.BufferGeometry().setFromPoints(wirePoints), new T.LineBasicMaterial({ color: 0x565852 }))
+  root.add(wires)
+
+  const flagShape = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, .21, -.32, 0, .42, 0, 0], 3))
+  const flags = new T.InstancedMesh(flagShape, new T.MeshBasicMaterial({ side: T.DoubleSide }), 8)
+  flags.frustumCulled = false
+  ;[0xe87351, 0xffc658, 0x65a68d, 0xda8a91].forEach((color, i) => {
+    flags.setColorAt(i, new T.Color(color))
+    flags.setColorAt(i + 4, new T.Color(color))
+  })
+  root.add(flags)
   for (const { color, shadows, parts } of batches.values()) {
     const geometry = mergeGeometries(parts)!
     parts.forEach(part => part.dispose())
@@ -224,7 +261,17 @@ export function buildNeighborhood(scene: T.Scene) {
     new T.MeshBasicMaterial({ color: 0xffefd7, transparent: true, opacity: .54, depthWrite: false }), 6)
   steam.frustumCulled = false
   root.add(steam)
-  return (time: number) => {
+  return (time: number, atmosphere: boolean) => {
+    steam.visible = flags.visible = atmosphere
+    if (!atmosphere) return
+    for (let i = 0; i < flags.count; i++) {
+      dummy.position.set(3.42 + i * .54, 2.57 - Math.sin(i / 7 * Math.PI) * .28, 9.18)
+      dummy.rotation.set(Math.sin(time * 4 + i * .81) * .59, 0, -.08 + i * .025)
+      dummy.scale.setScalar(1)
+      dummy.updateMatrix()
+      flags.setMatrixAt(i, dummy.matrix)
+    }
+    flags.instanceMatrix.needsUpdate = true
     for (let i = 0; i < steam.count; i++) {
       const age = (time * .68 + i * .17) % 1
       dummy.position.set(5.92 + age * .55, 1.22 + age * .92, 8.61 + age * .31)

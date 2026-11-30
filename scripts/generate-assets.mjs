@@ -1,3 +1,4 @@
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mkdir, writeFile } from 'node:fs/promises'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -53,7 +54,8 @@ function mistri() {
   for (const x of [-.145, .145]) {
     box(head, skin, .12, .15, .16, x * 1.95, .13, .011, .047)
     box(head, cream, .095, .085, .022, x, .218, .277, .034)
-    box(head, ink, .048, .062, .023, x + .014, .215, .293, .02)
+    const pupil = group(head, x < 0 ? 'LeftPupil' : 'RightPupil', x + .014, .215, .293)
+    box(pupil, ink, .048, .062, .023, 0, 0, 0, .02)
     box(head, ink, .118, .03, .025, x, .292, .276).rotation.z = x > 0 ? -.14 : .14
   }
   box(head, skin, .10, .082, .08, 0, .145, .283)
@@ -62,7 +64,9 @@ function mistri() {
   box(head, darkAmber, .79, .077, .67, 0, .365, .034, .035)
   box(head, amber, .68, .31, .59, 0, .49, -.018, .135)
   box(head, amber, .72, .07, .73, 0, .397, .044, .035)
-  box(head, cream, .13, .135, .025, 0, .506, .28)
+  box(head, cream, .16, .142, .025, 0, .506, .28)
+  box(head, cloth, .086, .027, .015, 0, .516, .3).rotation.z = -.34
+  box(head, cloth, .022, .068, .016, -.023, .48, .3).rotation.z = -.34
   for (const side of [-1, 1]) {
     const arm = group(upper, side < 0 ? 'LeftArm' : 'RightArm', side * .405, .497)
     box(arm, cloth, .215, .225, .25, 0, -.075, 0, .06)
@@ -104,9 +108,30 @@ function autoRickshaw() {
   return scene
 }
 
+// Merge material batches locally so the named rig retains independent pivots.
+function optimize(parent) {
+  const batches = new Map()
+  for (const child of [...parent.children]) {
+    if (!child.isMesh) {
+      optimize(child)
+      continue
+    }
+    child.updateMatrix()
+    const geometry = child.geometry.clone().applyMatrix4(child.matrix)
+    const batch = batches.get(child.material) ?? []
+    batch.push(geometry.index ? geometry.toNonIndexed() : geometry)
+    batches.set(child.material, batch)
+    parent.remove(child)
+  }
+  for (const [material, batch] of batches) {
+    parent.add(new T.Mesh(mergeVertices(mergeGeometries(batch)), material))
+  }
+}
+
 const destination = new URL('../public/assets/', import.meta.url)
 await mkdir(destination, { recursive: true })
 for (const [name, scene] of [['mistri', mistri()], ['auto', autoRickshaw()]]) {
+  optimize(scene)
   const glb = await new GLTFExporter().parseAsync(scene, { binary: true })
   await writeFile(new URL(name + '.glb', destination), new Uint8Array(glb))
 }

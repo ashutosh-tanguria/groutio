@@ -1,3 +1,4 @@
+import type { GraphicsQuality } from './render/quality'
 import { challengeSpec, type ChallengeOptions, type ChallengeResult } from './core/challenges'
 import { secrets, type SecretId } from './core/secrets'
 import type { CosmeticId, RunRecord } from './profile'
@@ -131,9 +132,9 @@ export class Session {
     this.report()
   }
 
-  configurePresentation(settings: { reduced: boolean; shake: boolean; volume: number }, cosmetic: CosmeticId) {
+  configurePresentation(settings: { reduced: boolean; shake: boolean; volume: number; graphics: GraphicsQuality }, cosmetic: CosmeticId) {
     this.motion = settings.reduced
-    this.scene.configure(settings.reduced, settings.shake, cosmetic)
+    this.scene.configure(settings.reduced, settings.shake, cosmetic, settings.graphics)
     this.audio.volume = settings.volume
   }
 

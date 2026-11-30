@@ -1,3 +1,4 @@
+import { graphicsPresets, type GraphicsQuality } from './quality'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { CELLS, bags, barricades, cellAt, cellX, cellZ, potholes } from '../core/map'
@@ -56,6 +57,7 @@ class Character {
   private readonly head: T.Object3D
   private readonly arms: T.Object3D[]
   private readonly legs: T.Object3D[]
+  private readonly pupils: T.Object3D[]
   private readonly upper: T.Object3D
   private readonly tag: T.Sprite
   private readonly shadow = new T.Mesh(shadowShape, shadowMaterial)
@@ -77,6 +79,7 @@ class Character {
     })
     const part = (name: string) => body.getObjectByName(name)!
     this.head = part('Head')
+    this.pupils = [part('LeftPupil'), part('RightPupil')]
     this.arms = [part('LeftArm'), part('RightArm')]
     this.legs = [part('LeftLeg'), part('RightLeg')]
     this.upper = part('Upper')
@@ -130,7 +133,7 @@ class Character {
     for (const [style, group] of this.accessories) group.visible = style === variant.style
   }
 
-  render(actor: Worker | undefined, alpha: number, delta: number, time: number, preview: boolean, shield: boolean, role?: string) {
+  render(actor: Worker | undefined, alpha: number, delta: number, time: number, preview: boolean, shield: boolean, role?: string, outcome?: 'win' | 'loss') {
     this.rig.visible = this.ring.visible = this.shadow.visible = !!actor && !actor.respawnAt
     if (!actor || actor.respawnAt) return
     const x = T.MathUtils.lerp(actor.prevX, actor.x, alpha)
@@ -155,11 +158,31 @@ class Character {
     const swing = Math.sin(this.gait) * this.stride
     this.upper.position.y = .62 + Math.abs(swing) * .055 + Math.sin(time * 3) * .014
     this.upper.rotation.x = actor.dashTime ? .24 : this.stride * .085
-    this.head.rotation.z = Math.sin(time * 2.5) * .036
+    const airborne = Math.min(1, y * 1.4)
+    const reaction = actor.bumpedUntil > time && time > 0
+    this.head.rotation.z = Math.sin(time * 2.5) * .036 + (outcome === 'loss' ? -.18 : 0)
+    const blink = time > 0 && (time + actor.id * .71) % 4.7 < .14
+    for (const [i, pupil] of this.pupils.entries()) {
+      pupil.position.x = (i ? .159 : -.131) + Math.sin(difference) * .023
+      pupil.scale.y = blink ? .12 : reaction ? 1.26 : 1
+    }
     this.legs[0].rotation.x = swing * .64
     this.legs[1].rotation.x = -swing * .64
     this.arms[0].rotation.x = -swing * .6
     this.arms[1].rotation.x = actor.spraying ? -1.04 + Math.sin(time * 41) * .038 : -.19 + swing * .42
+    if (riding || airborne > .1) {
+      for (const leg of this.legs) leg.rotation.x = -.68
+      this.arms[0].rotation.x = -.58
+    }
+    if (reaction) this.upper.rotation.x = -.24
+    if (outcome === 'win') {
+      this.arms[0].rotation.z = -.34
+      this.arms[0].rotation.x = -2.4 + Math.sin(time * 8) * .36
+    } else {
+      this.arms[0].rotation.z = 0
+      if (outcome === 'loss') this.head.rotation.x = .21
+    }
+    if (outcome !== 'loss') this.head.rotation.x = 0
     this.arms[1].scale.setScalar(1 + actor.tier * .035)
     this.tag.visible = role !== 'local' && role !== 'cosmetic'
   }
@@ -197,7 +220,9 @@ export class GameScene {
   private readonly bags = new Map<number, T.Group>()
   private readonly ripples: { mesh: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>; age: number; reach: number }[] = []
   private readonly bubbles: T.InstancedMesh
-  private ambiance: (time: number) => void
+  private readonly ambiance: ReturnType<typeof buildNeighborhood>
+  private readonly sun = new T.DirectionalLight(0xffedce, 2.25)
+  private quality: GraphicsQuality = 'auto'
   private rippleIndex = 0
   private renderTime = 0
   private bump = 0
@@ -234,6 +259,7 @@ export class GameScene {
     // Initialize WebGL before building scene resources so an unsupported device can recover cleanly.
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.canvas = this.renderer.domElement
+    this.canvas.dataset.quality = this.quality
     this.canvas.setAttribute('aria-label', 'Grout Nagar 3D arena')
     host.append(this.canvas)
     this.renderer.setPixelRatio(this.nativeRatio)
@@ -243,7 +269,7 @@ export class GameScene {
     this.scene.background = new T.Color(0xa1b993)
     this.scene.fog = new T.Fog(0xa1b993, 33, 63)
     this.scene.add(new T.HemisphereLight(0xfff3db, 0xa5b9ac, 1.85))
-    const sun = new T.DirectionalLight(0xffedce, 2.25)
+    const sun = this.sun
     sun.position.set(2, 24, 10)
     sun.target.position.set(15, 0, 13)
     sun.castShadow = true
@@ -332,11 +358,24 @@ export class GameScene {
     auto.traverse(object => { if (object instanceof T.Mesh) object.castShadow = true })
   }
 
-  configure(reduced: boolean, shake: boolean, cosmetic: CosmeticId) {
+  configure(reduced: boolean, shake: boolean, cosmetic: CosmeticId, quality: GraphicsQuality) {
     this.motion = reduced
     this.shake = shake
     this.cosmetic = cosmetic
     if (!shake || reduced) this.bump = 0
+    if (quality === this.quality) return
+    this.quality = quality
+    const preset = graphicsPresets[quality]
+    this.renderScale = preset.ratio
+    this.measuredFrames = this.slowFrames = this.qualityWindow = 0
+    this.renderer.setPixelRatio(this.nativeRatio * preset.ratio)
+    this.renderer.shadowMap.enabled = preset.shadow > 0
+    this.sun.shadow.map?.dispose()
+    this.sun.shadow.map = null
+    const size = quality === 'auto' && matchMedia('(pointer: coarse)').matches ? 768 : preset.shadow
+    this.sun.shadow.mapSize.setScalar(size)
+    this.renderer.shadowMap.needsUpdate = true
+    this.canvas.dataset.quality = quality
   }
 
   previewCosmetic(id?: CosmeticId, orbit = 0) {
@@ -441,14 +480,17 @@ export class GameScene {
       const role = costume ? 'cosmetic' : game.sandbox && i > 0 ? game.sandbox.options.rival && i === 1 ? 'rival' : 'local' : undefined
       this.powerViews[i].render(worker, game.time, preview, this.motion, mode === 'game' && i === 0)
       if (i === 0) rig.dress(costume ? this.previewSkin! : this.cosmetic)
-      rig.render(worker, alpha, worldDelta, visualTime, preview, !!worker && worker.shieldUntil > game.time, role)
+      rig.render(worker, alpha, worldDelta, results && !this.motion ? this.renderTime : visualTime, preview,
+        !!worker && worker.shieldUntil > game.time, role, results && i === 0
+          ? (game.challenge ? game.challenge.result.status === 'cleared' : game.standings()[0]?.id === 1) ? 'win' : 'loss'
+          : undefined)
     })
     const active = mode === 'game' && game.phase !== 'countdown'
     this.updateAim(game, active && !game.sandbox && !actor.respawnAt)
     const workshopChanged = this.workshop.render(game.sandbox, active, this.motion)
     this.world.render(game, this.motion)
     this.updateParticles(game, active || results ? worldDelta : 0)
-    this.ambiance(visualTime)
+    this.ambiance(visualTime, graphicsPresets[this.quality].atmosphere)
     for (const [cell, bag] of this.bags) {
       bag.visible = game.classic && game.bagReady[cell] <= game.time
       bag.position.y = .08 + Math.sin(visualTime * 2.8 + cell) * .055
@@ -463,7 +505,7 @@ export class GameScene {
       ripple.mesh.material.opacity = .72 * (1 - progress)
     }
     if (reset || workshopChanged) this.renderer.shadowMap.needsUpdate = true
-    if (mode === 'game' || mode === 'menu') this.adaptResolution(elapsed)
+    if (this.quality === 'auto' && (mode === 'game' || mode === 'menu')) this.adaptResolution(elapsed)
     this.renderer.render(this.scene, camera)
   }
 
@@ -477,7 +519,7 @@ export class GameScene {
     const count = power ? 12 : capture ? Math.min(40, 13 + (event.value ?? 0)) : event.kind === 'repair' ? 16
       : event.kind === 'paint' ? 3 : event.kind === 'break' || event.kind === 'smash' ? 18 : 8
     const tint = event.kind === 'repair' || event.kind === 'break' || event.kind === 'pickup' ? 0xffc46b : teams[event.team]
-    for (let i = 0; i < count; i++) this.spawn(event.x, .15, event.z, tint)
+    for (let i = 0; i < Math.ceil(count * graphicsPresets[this.quality].particles); i++) this.spawn(event.x, .15, event.z, tint)
     if (this.shake && event.team === 1 && (event.kind === 'smash' || event.kind === 'shove')) this.bump = .37
     if (capture || event.kind === 'cut' || event.kind === 'upgrade') {
       const ripple = this.ripples[this.rippleIndex++ % this.ripples.length]
@@ -504,7 +546,7 @@ export class GameScene {
   private release() {
     const resources = new Set<T.BufferGeometry | T.Material | T.Texture>()
     this.scene.traverse(object => {
-      if (object instanceof T.Mesh || object instanceof T.Sprite) {
+      if (object instanceof T.Mesh || object instanceof T.Sprite || object instanceof T.Line) {
         resources.add(object.geometry)
         const materials: T.Material[] = Array.isArray(object.material) ? object.material : [object.material]
         for (const material of materials) {

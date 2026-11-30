@@ -99,3 +99,11 @@ Chromium 159.0.8154.6 with Intel UHD TGL GT2 via ANGLE/Vulkan. Samples span 5 se
 Run the preview on port 4179, then use `node scripts/benchmark.mjs classic classic-chaos giant wave loader stampede baraat boss baraat+wave sandbox:extended sandbox:touch challenge challenge:touch`.
 
 The scripted Classic loop banked turf about three seconds after the countdown. Sandbox tools respond immediately from entry. Classic schedules the first encounter after 19 seconds, plus its warning. Physical devices, other browser engines, native file sharing, and human enjoyment remain unverified.
+
+## Phase 5A world and graphics
+
+- Grout Nagar now has six signed districts, a produce stand, power lines and fluttering flags. Original GLBs use local material batching and named facial pivots. Combined size fell from 625,132 to 239,204 bytes. Classic routes and destruction coverage remain as recorded above.
+- The graphics selector saves Automatic, Low, Medium and High. Settings drive resolution, shadow cost, particles and ambience. Locomotion layers in gaze, blink, impact, airborne and results poses.
+- `npm test` passed 89 tests. Typecheck and production build passed. The existing Chromium regression run and the focused graphics-persistence scenario passed. Inspected a 1280 × 720 Classic screenshot.
+- Intel UHD 15-rival Classic measured 60 FPS before and 47.4–58.0 FPS in initial Phase 5A samples. The first updated sample showed 33.4 ms p95 and the repeat 16.8 ms. Keep the render budget under review in the final Phase 5 benchmark.
+- Runtime vehicles and powers retain their procedural models. Authored ragdoll and mount clips, full-building destruction, and physical-device performance remain open. Next checkpoint updates the title screen, HUD, wardrobe, challenges and results.

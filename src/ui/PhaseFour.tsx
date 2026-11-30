@@ -1,3 +1,4 @@
+import { graphicsPresets, graphicsQuality, type GraphicsQuality } from '../game/render/quality'
 import { useEffect, useState } from 'react'
 import { challengeIds, challenges, challengeSpec, dailyChallenge, type ChallengeId, type ChallengeOptions, type ChallengeResult } from '../game/core/challenges'
 import { powers, powerIds } from '../game/core/powers'
@@ -7,14 +8,14 @@ import { downloadCard, resultImage } from '../game/resultCard'
 import type { Score, Session } from '../game/session'
 
 export type Hub = 'challenges' | 'daily' | 'cosmetics' | 'stats' | 'settings'
-export interface Presentation { reduced: boolean; shake: boolean; volume: number }
+export interface Presentation { reduced: boolean; shake: boolean; volume: number; graphics: GraphicsQuality }
 const presentKey = 'grout.presentation'
 export function loadPresentation(): Presentation {
-  const defaults = { reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true, volume: .8 }
+  const defaults: Presentation = { graphics: 'auto', reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true, volume: .8 }
   try {
     const saved = JSON.parse(localStorage.getItem(presentKey) ?? 'null')
     if (!saved) return defaults
-    return { reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced,
+    return { graphics: graphicsQuality(saved.graphics), reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced,
       shake: typeof saved.shake === 'boolean' ? saved.shake : defaults.shake,
       volume: typeof saved.volume === 'number' && Number.isFinite(saved.volume) ? Math.max(0, Math.min(1, saved.volume)) : defaults.volume }
   } catch {
@@ -28,7 +29,10 @@ export function savePresentation(settings: Presentation) {
 
 export function PresentationControls({ value, update }: { value: Presentation; update: (settings: Presentation) => void }) {
   return <fieldset className="presentation-settings">
-    <legend>Audio & motion</legend>
+    <legend>Presentation</legend>
+    <label>Graphics <select value={value.graphics} onChange={event => update({ ...value, graphics: graphicsQuality(event.target.value) })}>
+      {Object.entries(graphicsPresets).map(([key, preset]) => <option key={key} value={key}>{preset.title}</option>)}
+    </select></label>
     <label>Volume <input type="range" min="0" max="1" step=".05" value={value.volume}
       onChange={event => update({ ...value, volume: Number(event.target.value) })} /></label>
     <label><input type="checkbox" checked={value.reduced} onChange={event => update({ ...value, reduced: event.target.checked })} /> Reduced motion</label>
