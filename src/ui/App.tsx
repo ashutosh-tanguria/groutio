@@ -1,3 +1,4 @@
+import { GraphicsError } from '../game/render/webgl'
 import { SaveBackupControls } from './SaveBackupControls'
 import { loadPresentation, savePresentation, type Presentation } from '../game/presentation'
 import { usePwa } from '../game/pwa/usePwa'
@@ -88,8 +89,7 @@ function TouchControls({ session, dash, workshop, rocket, calm, settings }: { se
     lift.current = null
     controls.touchLift = false
   }
-  return <div className={`touch-controls${settings.leftHanded ? ' left-handed' : ''}${settings.floating ? ' floating-stick' : ''}`}
->
+  return <div className={`touch-controls${settings.leftHanded ? ' left-handed' : ''}${settings.floating ? ' floating-stick' : ''}`}>
     <div className="joystick" role="group" aria-label="Move and aim"
       onPointerDown={event => {
         if (stick.current !== null) return
@@ -140,11 +140,14 @@ export function App() {
   const host = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const resultDialog = useRef<HTMLDialogElement>(null)
+  const recoveryDialog = useRef<HTMLDialogElement>(null)
   const session = useRef<Session | null>(null)
   const notification = useRef(0)
   const auraTimer = useRef(0)
   const focusAfterAction = useRef(false)
   const playButton = useRef<HTMLButtonElement>(null)
+  const [graphicsError, setGraphicsError] = useState('')
+  const [graphicsLost, setGraphicsLost] = useState(false)
   const [loadedModels, setLoadedModels] = useState(0)
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading')
   const pwa = usePwa(load === 'ready')
@@ -170,23 +173,42 @@ export function App() {
     }).catch(() => { if (active) setHubError(true) })
     return () => { active = false }
   }, [hub, HubPanel])
+  const [storageFailed, setStorageFailed] = useState(false)
   const [profile, setProfile] = useState(readProfile)
   const profileRef = useRef(profile)
   const updateProfile = useCallback((next: Profile) => {
     profileRef.current = next
     setProfile(next)
-    writeProfile(next)
+    if (!writeProfile(next)) setStorageFailed(true)
   }, [])
   const [presentation, setPresentation] = useState(loadPresentation)
   const presentationRef = useRef(presentation)
   const changeSettings = useCallback((settings: Presentation) => {
     presentationRef.current = settings
     setPresentation(settings)
-    savePresentation(settings)
+    if (!savePresentation(settings)) setStorageFailed(true)
   }, [])
   const [attempt, setAttempt] = useState(0)
   const activeMode = useRef<Mode>('menu')
   const shortcut = useRef(new URLSearchParams(location.search).get('play'))
+
+  const change = useCallback((next: Mode, reset = false, config?: GameOptions) => {
+    activeMode.current = next
+    session.current?.activate(next, reset, config)
+    if (next !== 'paused') focusAfterAction.current = true
+    setMode(next)
+    if (reset || next === 'menu') {
+      setNotice('')
+      setAura('')
+      setShowProject(true)
+    }
+    if (reset) setHub(undefined)
+    setConfirmReset(false)
+    if (config !== undefined) {
+      setWorkshopTool(config && 'challenge' in config ? challengeSpec(config.challenge).tools?.[0] ?? 'grout' : 'grout')
+      setWorkshopView('isometric')
+    }
+  }, [])
 
   useEffect(() => {
     let current: Session | undefined
@@ -216,6 +238,9 @@ export function App() {
         window.clearTimeout(auraTimer.current)
         setAura(line)
         auraTimer.current = window.setTimeout(() => setAura(''), 1650)
+      }, healthy => {
+        setGraphicsLost(!healthy)
+        if (!healthy && activeMode.current === 'game') change('paused')
       })
       session.current = current
       current.configurePresentation(presentationRef.current, profileRef.current.equipped)
@@ -224,7 +249,11 @@ export function App() {
       current.run()
       setLoad('ready')
     }
-    void start().catch(() => { if (active) setLoad('error') })
+    void start().catch(error => {
+      if (!active) return
+      if (error instanceof GraphicsError) setGraphicsError(error.message)
+      setLoad('error')
+    })
     return () => {
       active = false
       window.clearTimeout(notification.current)
@@ -232,29 +261,11 @@ export function App() {
       current?.dispose()
       if (session.current === current) session.current = null
     }
-  }, [attempt, changeSettings, updateProfile])
+  }, [attempt, change, changeSettings, updateProfile])
 
   useEffect(() => {
     session.current?.configurePresentation(presentation, profile.equipped)
   }, [presentation, profile.equipped, attempt])
-
-  const change = useCallback((next: Mode, reset = false, config?: GameOptions) => {
-    activeMode.current = next
-    session.current?.activate(next, reset, config)
-    if (next !== 'paused') focusAfterAction.current = true
-    setMode(next)
-    if (reset || next === 'menu') {
-      setNotice('')
-      setAura('')
-      setShowProject(true)
-    }
-    if (reset) setHub(undefined)
-    setConfirmReset(false)
-    if (config !== undefined) {
-      setWorkshopTool(config && 'challenge' in config ? challengeSpec(config.challenge).tools?.[0] ?? 'grout' : 'grout')
-      setWorkshopView('isometric')
-    }
-  }, [])
 
   useEffect(() => {
     if (load !== 'ready') return
@@ -270,7 +281,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.repeat || !['game', 'paused'].includes(activeMode.current)) return
+      if (recoveryDialog.current?.open || event.key !== 'Escape' || event.repeat || !['game', 'paused'].includes(activeMode.current)) return
       event.preventDefault()
       change(activeMode.current === 'paused' ? 'game' : 'paused')
     }
@@ -278,10 +289,12 @@ export function App() {
     const visibility = () => { if (document.hidden) hide() }
     window.addEventListener('keydown', onKey)
     window.addEventListener('blur', hide)
+    window.addEventListener('pagehide', hide)
     document.addEventListener('visibilitychange', visibility)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('blur', hide)
+      window.removeEventListener('pagehide', hide)
       document.removeEventListener('visibilitychange', visibility)
     }
   }, [change])
@@ -300,6 +313,21 @@ export function App() {
       focusAfterAction.current = false
     }
   }, [mode])
+
+  useEffect(() => {
+    if (graphicsLost) recoveryDialog.current?.showModal()
+    else recoveryDialog.current?.close()
+  }, [graphicsLost])
+
+  function retryLoad(low = false) {
+    if (low) changeSettings({ ...presentationRef.current, graphics: 'low' })
+    if (graphicsLost) change('menu', true)
+    setGraphicsLost(false)
+    setGraphicsError('')
+    setLoadedModels(0)
+    setLoad('loading')
+    setAttempt(value => value + 1)
+  }
 
   const { muted, zoom } = presentation
   function toggleSound() {
@@ -335,13 +363,16 @@ export function App() {
     <div className="arena" ref={host} tabIndex={-1} data-active-powers={score.activePowers} />
     {load === 'error' ? <section className="error-panel" role="alert">
       <h1>Couldn’t load Grout Nagar</h1>
-      <p>Check that your browser supports WebGL 2 and that the game assets are available.</p>
-      <button className="action" onClick={() => { setLoad('loading'); setLoadedModels(0); setAttempt(attempt + 1) }}>Try again <Icon name="arrow" /></button>
+      <p>{graphicsError || 'The arena files could not load. Check your connection and try again.'}</p>
+      {graphicsError && <p>Try hardware acceleration or open this link in a browser with WebGL 2.</p>}
+      <button className="action" onClick={() => retryLoad()}>Try again <Icon name="arrow" /></button>
+      <button className="quiet-button" onClick={() => location.reload()}>Reload page</button>
     </section> : mode === 'menu' && hub ? HubPanel ? <HubPanel key={hub} hub={hub} session={session.current} profile={profile}
       back={() => { setHub(undefined); requestAnimationFrame(() => playButton.current?.focus()) }}
       start={config => change('game', true, config)} setProfile={updateProfile} clear={() => updateProfile(freshProfile())}
       presentation={presentation} changeSettings={changeSettings} appTools={hub === 'settings' ? <>
         <PwaControls app={pwa} />
+        {storageFailed && <p role="status">This browser couldn’t save some changes. Export a backup to keep your progress.</p>}
         <SaveBackupControls current={{ profile, presentation }} apply={backup => {
           profileRef.current = backup.profile
           presentationRef.current = backup.presentation
@@ -485,6 +516,14 @@ export function App() {
           <button onClick={() => change('menu', true)}>Main menu</button>
           <button aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
         </div>
+      </>}
+    </dialog>
+    <dialog ref={recoveryDialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="graphics-title">
+      {graphicsLost && <>
+        <h2 id="graphics-title">Graphics connection lost</h2>
+        <p>Play is paused while the browser restores graphics. If it stays here, restart at Low graphics.</p>
+        <button className="action" onClick={() => retryLoad(true)}>Restart at Low graphics</button>
+        <button className="quiet-button" onClick={() => location.reload()}>Reload page</button>
       </>}
     </dialog>
     <dialog ref={resultDialog} className="result-menu" onCancel={event => event.preventDefault()} aria-labelledby="result-title">

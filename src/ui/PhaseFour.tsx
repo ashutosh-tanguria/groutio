@@ -1,6 +1,6 @@
 import { channels, defaultPresentation, type Presentation } from '../game/presentation'
 import { graphicsPresets, graphicsQuality } from '../game/render/quality'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { challenges, challengeSpec, type ChallengeResult } from '../game/core/challenges'
 import { powers } from '../game/core/powers'
 import { achievementNames } from '../game/profile'
@@ -74,45 +74,86 @@ export function resultTitle(score: Score) {
   return 'Engineering Failed Successfully'
 }
 
+function resultData(score: Score, name: string) {
+  const player = score.standings.find(entry => entry.id === 1)
+  const challenge = score.challenge
+  return {
+    name, mode: score.casual === 'brainrot' ? 'Brainrot' : score.casual === 'asmr' ? 'Grout ASMR' : challenge ? `${challenge.day ? 'Daily · ' : ''}${challenges[challenge.id].name}` : 'Classic',
+    score: score.brainrot?.points ?? challenge?.score ?? player?.cells ?? 0, rank: challenge && challenge.id !== 'rivals' ? undefined : player?.rank,
+    territory: player?.percent, combo: score.bestCombo, repairs: score.repairs, destroyed: score.destroyed ?? 0,
+    powers: (score.powersUsed ?? []).map(id => powers[id].name), record: score.record,
+    metrics: score.casual === 'asmr' ? [['PROJECTS RESTORED', String(score.restoration?.complete ?? 0)],
+      ['GROUT STROKES', String(score.restoration?.strokes ?? 0)]] : score.brainrot
+      ? [['CHAOS POINTS', String(score.brainrot.points)], ['ACTION TYPES', String(score.brainrot.variety)],
+        ['PROJECTS RESTORED', String(score.restoration?.complete ?? 0)], ['STRUCTURES BROKEN', String(score.destroyed ?? 0)]]
+      : undefined,
+    caption: score.casual === 'asmr' ? 'Sukoon restored.' : score.casual === 'brainrot' ? 'Ghar banane aaya tha…'
+      : challenge?.status === 'failed' ? 'Engineering Failed Successfully' : resultTitle(score),
+  } satisfies Parameters<typeof import('../game/resultCard').resultImage>[0]
+}
+
 export function ShareResults({ score, name }: { score: Score; name: string }) {
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
-  const share = async (portrait: boolean, native = false) => {
-    const player = score.standings.find(entry => entry.id === 1)
-    const challenge = score.challenge
+  const [portrait, setPortrait] = useState<File>()
+  const [imageURL, setImageURL] = useState('')
+  const [showLink, setShowLink] = useState(false)
+  const gameLink = new URL(import.meta.env.BASE_URL, document.baseURI).href
+
+  useEffect(() => {
+    if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return
+    let active = true
+    void import('../game/resultCard').then(({ resultImage }) => resultImage(resultData(score, name), true))
+      .then(file => { if (active && navigator.canShare({ files: [file] })) setPortrait(file) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [score, name])
+  useEffect(() => () => { if (imageURL) URL.revokeObjectURL(imageURL) }, [imageURL])
+
+  async function download(isPortrait: boolean) {
     setBusy(true)
     setStatus('')
     try {
       const { downloadCard, resultImage } = await import('../game/resultCard')
-      const file = await resultImage({
-        name, mode: score.casual === 'brainrot' ? 'Brainrot' : score.casual === 'asmr' ? 'Grout ASMR' : challenge ? `${challenge.day ? 'Daily · ' : ''}${challenges[challenge.id].name}` : 'Classic',
-        score: score.brainrot?.points ?? challenge?.score ?? player?.cells ?? 0, rank: challenge && challenge.id !== 'rivals' ? undefined : player?.rank,
-        territory: player?.percent, combo: score.bestCombo, repairs: score.repairs, destroyed: score.destroyed ?? 0,
-        powers: (score.powersUsed ?? []).map(id => powers[id].name), record: score.record,
-        metrics: score.casual === 'asmr' ? [['PROJECTS RESTORED', String(score.restoration?.complete ?? 0)],
-          ['GROUT STROKES', String(score.restoration?.strokes ?? 0)]] : score.brainrot
-          ? [['CHAOS POINTS', String(score.brainrot.points)], ['ACTION TYPES', String(score.brainrot.variety)],
-            ['PROJECTS RESTORED', String(score.restoration?.complete ?? 0)], ['STRUCTURES BROKEN', String(score.destroyed ?? 0)]]
-          : undefined,
-        caption: score.casual === 'asmr' ? 'Sukoon restored.' : score.casual === 'brainrot' ? 'Ghar banane aaya tha…'
-          : challenge?.status === 'failed' ? 'Engineering Failed Successfully' : resultTitle(score),
-      }, portrait)
-      if (native && navigator.canShare?.({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: 'GROUT.IO' }); return } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') return
-        }
-      }
+      const file = isPortrait && portrait ? portrait : await resultImage(resultData(score, name), isPortrait)
+      setImageURL(URL.createObjectURL(file))
       downloadCard(file)
       setStatus('Image ready')
     } catch {
       setStatus('Could not create the image. Try again.')
     } finally { setBusy(false) }
   }
+
+  async function shareImage() {
+    if (!portrait) return
+    try {
+      await navigator.share({ files: [portrait], title: 'GROUT.IO' })
+      setStatus('Image shared')
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return
+      setImageURL(URL.createObjectURL(portrait))
+      setStatus('Sharing is unavailable here. Open the image to save it, or use the PNG buttons.')
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(gameLink)
+      setStatus('Game link copied')
+    } catch {
+      setShowLink(true)
+      setStatus('Select and copy the game link.')
+    }
+  }
+
   return <div className="share-actions">
-    <button disabled={busy} onClick={() => void share(false)}>Square PNG</button>
-    <button disabled={busy} onClick={() => void share(true)}>Portrait PNG</button>
-    {typeof navigator.share === 'function' && <button disabled={busy} onClick={() => void share(true, true)}>Share</button>}
-    <span role="status">{status}</span>
+    <button disabled={busy} onClick={() => void download(false)}>Square PNG</button>
+    <button disabled={busy} onClick={() => void download(true)}>Portrait PNG</button>
+    {portrait && <button onClick={() => void shareImage()}>Share image</button>}
+    <button onClick={() => void copyLink()}>Copy game link</button>
+    {imageURL && <a href={imageURL} target="_blank" rel="noopener noreferrer">Open image</a>}
+    {showLink && <input aria-label="Game link" value={gameLink} readOnly onFocus={event => event.currentTarget.select()} />}
+    {status && <span role="status">{status}</span>}
   </div>
 }
 

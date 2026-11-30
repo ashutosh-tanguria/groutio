@@ -6,13 +6,15 @@ const files = new Map(FILES.map(file => [new URL(file.path, scope).href, file]))
 let filling
 
 async function checkedFetch(url, file) {
-  const response = await fetch(url, { cache: 'reload', redirect: 'error' })
-  if (!response.ok) throw new Error('Missing ' + file.path)
-  const buffer = await response.clone().arrayBuffer()
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))
-  const hex = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')
-  if (hex !== file.digest) throw new Error('Wrong release for ' + file.path)
-  return response
+  for (const cache of ['default', 'reload']) {
+    const response = await fetch(url, { cache, redirect: 'error' })
+    if (!response.ok) throw new Error('Missing ' + file.path)
+    const buffer = await response.clone().arrayBuffer()
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))
+    const hex = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')
+    if (hex === file.digest) return response
+  }
+  throw new Error('Wrong release for ' + file.path)
 }
 
 async function cacheStatus() {

@@ -26,13 +26,15 @@ try {
     }, graphics)
     await page.goto(sampleURL.href)
     await page.waitForFunction(() => !document.querySelector('.menu .play')?.disabled && !!document.querySelector('.menu .play'))
-    const loading = await page.evaluate(() => ({
-      readyMs: Math.round(performance.now()),
-      firstPaintMs: Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0),
+    const readyMs = await page.evaluate(() => Math.round(performance.now()))
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const loading = await page.evaluate(readyMs => ({
+      readyMs,
+      firstPaintMs: Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0) || null,
       encodedBytes: performance.getEntriesByType('resource').reduce((bytes, entry) => bytes + entry.encodedBodySize, 0),
       transferredBytes: performance.getEntriesByType('resource').reduce((bytes, entry) => bytes + entry.transferSize,
         performance.getEntriesByType('navigation')[0].transferSize),
-    }))
+    }), readyMs)
     let heapBefore
     let heapAfter
     let firstInteractionMs
@@ -55,6 +57,7 @@ try {
       await page.keyboard.up('KeyF')
       await page.getByLabel('Active world event').waitFor()
       await page.keyboard.press('Digit1')
+      if (viewport === 'extended') await page.waitForTimeout(25_000)
     } else if (kind === 'asmr') {
       await enter('Grout ASMR')
       await page.getByLabel('ASMR project progress').waitFor()

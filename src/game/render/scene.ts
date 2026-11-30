@@ -1,3 +1,4 @@
+import { GraphicsError, type openWebGL } from './webgl'
 import { groutColors } from '../core/restoration'
 import { RestorationView } from './restorationView'
 import { AdaptiveQuality, adaptiveProfiles, graphicsPresets, type GraphicsQuality } from './quality'
@@ -243,6 +244,7 @@ export class GameScene {
   private readonly coarse = matchMedia('(pointer: coarse)').matches
   private readonly adaptive = new AdaptiveQuality(this.coarse ? 2 : 3, 3, this.coarse ? .037 : .026)
   private readonly modelRequests = new AbortController()
+  private readonly lifecycle = new AbortController()
   private resultWon = false
   private previousMode?: Mode
   private readonly diagnostics = new URLSearchParams(location.search).has('metrics')
@@ -280,10 +282,24 @@ export class GameScene {
   private readonly vertical = new T.Vector3(0, 1, 0)
   private motion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  constructor(host: HTMLElement, invalidate: () => void) {
-    // Initialize WebGL before building scene resources so an unsupported device can recover cleanly.
-    this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+  constructor(host: HTMLElement, webgl: ReturnType<typeof openWebGL>, invalidate: () => void,
+    graphicsHealth: (healthy: boolean) => void) {
+    try { this.renderer = new T.WebGLRenderer(webgl) }
+    catch {
+      webgl.context.getExtension('WEBGL_lose_context')?.loseContext()
+      throw new GraphicsError('The 3D renderer could not initialize.')
+    }
     this.canvas = this.renderer.domElement
+    const options = { signal: this.lifecycle.signal }
+    this.canvas.addEventListener('webglcontextlost', event => {
+      event.preventDefault()
+      graphicsHealth(false)
+    }, options)
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.renderer.shadowMap.needsUpdate = true
+      this.resetCamera()
+      graphicsHealth(true)
+    }, options)
     this.canvas.dataset.quality = this.quality
     this.canvas.setAttribute('aria-label', 'Grout Nagar 3D arena')
     host.append(this.canvas)
@@ -652,6 +668,7 @@ export class GameScene {
   dispose() {
     this.disposed = true
     this.modelRequests.abort()
+    this.lifecycle.abort()
     this.resize.disconnect()
     this.release()
     this.renderer.forceContextLoss()
@@ -774,7 +791,7 @@ export class GameScene {
     const exposed = game.territory.trail[cell]
     const pressure = game.territory.pressure[cell]
     this.dummy.position.set(cellX(cell), .077, cellZ(cell))
-    this.dummy.scale.set(exposed ? .61 : pressure ? .83 : 0, .065, exposed ? .61 : pressure ? .23 : 0)
+    this.dummy.scale.set(exposed === 1 ? .44 : exposed ? .61 : pressure ? .83 : 0, .065, exposed === 1 ? .78 : exposed ? .61 : pressure ? .23 : 0)
     this.dummy.updateMatrix()
     this.overlay.setMatrixAt(cell, this.dummy.matrix)
     color.setHex(teams[exposed || pressure]).lerp(neutral, exposed ? .21 : .07)

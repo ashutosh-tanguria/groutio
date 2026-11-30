@@ -16,7 +16,8 @@ Updated 1 December 2026.
 | 5B Presentation | Chromium verified | Live title scene, compact controls, wardrobe and results. |
 | 5C Game feel | Chromium verified | Camera, spray, sound mix, Classic tips and highlight metadata. |
 | 5D Casual modes | Chromium verified | Brainrot, ASMR, transformations and separate local scores. |
-| 6–7 Mobile and launch | Planned | Physical-device checks, PWA, native sharing and optional recording. |
+| 6 Play Anywhere | Browser verified | Mobile controls, adaptive graphics, install and offline flows, save backups, WebGL recovery and sharing fallbacks. Physical-device checks remain open. |
+| 7 Recording | Planned | Prioritize physical-device and native sharing checks before starting optional recording. |
 
 ## Classic rules and implementation
 
@@ -148,3 +149,10 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - Added original install icons, manifest and launch shortcuts. The production service worker verifies immutable pack contents and uses user-approved updates. Added versioned preferences, validated save backups, and confirmation before replacing local progress.
 - Production build/typecheck, 107 unit tests and five focused Chromium checks passed. Browser evidence includes every local mode after disconnecting, offline PNG export, interrupted update recovery, pack repair after eviction, and simulated installed-mode launch. Native installation remains a device check.
 - Next checkpoint verifies browser compatibility and completes graphics recovery, sharing fallbacks and static deployment documentation.
+
+## Phase 6D compatibility and release readiness
+
+- Added WebGL 2 preflight and context recovery, pause and audio handling for backgrounding and navigation, native-share capability checks, and PNG and link fallbacks. Added original social preview metadata and static response headers.
+- The Phase 6C full Chromium regression passed 23 scenarios. Phase 6D passed production build/typecheck, 107 unit tests and 29 Chromium scenarios. Production smoke passed in Chromium, installed Edge, Firefox and WebKit. A nested production mount passed offline and under the proposed CSP. Dependency audit reported zero advisories.
+- Initial transfer measured 597,233 bytes through Play. The latest 15-rival Classic desktop sample averaged 59.6 FPS with 16.8 ms p95. Startup, heap, frame-time, graphics-tier and extended-session data are in [Phase 6](PHASE_6.md). The [screenshot sheet](verification/phase-6.jpg) records the inspected layouts.
+- Start Phase 7 from the local commit titled `Finish Play Anywhere production readiness`. First verify actual mid-range Android and iPhone installation, orientation and input, offline relaunch, and OS sharing. Physical Instagram, native sharing, thermals and independent playtesting remain open.

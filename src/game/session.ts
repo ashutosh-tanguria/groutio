@@ -1,3 +1,4 @@
+import { openWebGL } from './render/webgl'
 import type { Presentation } from './presentation'
 import { restorationTypes, type CasualMode, type CasualOptions, type GroutColor, type RestorationId } from './core/restoration'
 import { locals } from './core/brainrot'
@@ -78,6 +79,7 @@ export class Session {
   private readonly clock = new FixedClock(30)
   private frame = 0
   private ready = false
+  private graphicsLost = false
   private readonly lifecycle = new AbortController()
   private alpha = 0
   private last = 0
@@ -100,8 +102,19 @@ export class Session {
     private readonly notice: (text: string) => void, private readonly onFinish: () => void,
     private readonly onRecord: (record: RunRecord) => { record: string; earned: AchievementId[] },
     private readonly onDiscovery: (id: SecretId) => void, private readonly onCoachDone: () => void,
-    private readonly onAura: (line: string) => void) {
-    this.scene = new GameScene(host, this.scheduleFrame)
+    private readonly onAura: (line: string) => void, onGraphics: (healthy: boolean) => void) {
+    this.scene = new GameScene(host, openWebGL(), this.scheduleFrame, healthy => {
+      this.graphicsLost = !healthy
+      this.controls.reset()
+      this.clock.reset()
+      this.last = 0
+      if (!healthy) {
+        cancelAnimationFrame(this.frame)
+        this.frame = 0
+        this.audio.suspend()
+      } else this.scheduleFrame()
+      onGraphics(healthy)
+    })
     this.controls = new Controls(this.scene.canvas, () => this.mode === 'game', () => !!this.game.sandbox, (x, y) => {
       if (this.workshopView !== 'free' || !this.game.sandbox) return false
       this.scene.dragCamera(x * this.controls.touch.cameraSensitivity, y * this.controls.touch.cameraSensitivity)
@@ -116,6 +129,11 @@ export class Session {
         this.frame = 0
         this.audio.suspend()
       } else this.scheduleFrame()
+    }, { signal: this.lifecycle.signal })
+    window.addEventListener('pagehide', event => {
+      this.controls.reset()
+      this.audio.suspend()
+      if (!event.persisted) this.flushRecord()
     }, { signal: this.lifecycle.signal })
   }
 
@@ -350,7 +368,7 @@ export class Session {
   get highlightEvents(): readonly Highlight[] { return this.highlights }
 
   private readonly scheduleFrame = () => {
-    if (this.ready && !this.frame && !document.hidden) this.frame = requestAnimationFrame(this.tick)
+    if (this.ready && !this.frame && !document.hidden && !this.graphicsLost) this.frame = requestAnimationFrame(this.tick)
   }
 
   private readonly tick = (now: number) => {

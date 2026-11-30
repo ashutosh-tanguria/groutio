@@ -855,3 +855,16 @@ select:focus-visible, summary:focus-visible { outline: 3px solid #299981; outlin
 .device-settings { border-top: 1px solid #24343a44; margin-block: 14px; padding-top: 10px; }
 .device-settings h3, .device-settings p { margin: 0 0 8px; }
 .device-settings .quiet-button { margin: 0 6px 6px 0; }
+
+.share-actions input { width: min(100%, 300px); padding: 7px; border: var(--border); border-radius: 6px; }
+.share-actions a { color: #1d6252; padding: 6px 4px; font-weight: 850; }
+@media (pointer: coarse) {
+  .share-actions button, .share-actions a, .result-actions button, .pause-options button {
+    min-height: 44px;
+  }
+  .share-actions a { display: inline-flex; align-items: center; }
+}
+
+@media (pointer: coarse) {
+  .hud { top: max(9px, env(safe-area-inset-top)); }
+}

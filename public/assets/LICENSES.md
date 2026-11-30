@@ -16,3 +16,4 @@
 - Twelve restoration models are original procedural geometry in `src/game/render/restorationView.ts`. Effects, music and ambience in `src/game/audio.ts` use synthesized oscillator envelopes and original note sequences.
 
 - Phase 6 install icons derive from the original helmet in `public/favicon.svg`. Regenerate them with `node scripts/generate-icons.mjs`.
+- The Phase 6 social preview is a screenshot of the original GROUT.IO title scene at 1200 × 630.

@@ -160,7 +160,10 @@ export function readProfile(): Profile {
 }
 
 export function writeProfile(profile: Profile) {
-  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)) } catch { /* storage can be unavailable */ }
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile))
+    return true
+  } catch { return false }
 }
 
 export const profileRank = (profile: Profile) => [...ranks].reverse().find(([_, threshold]) => profile.xp >= threshold) ?? ranks[0]

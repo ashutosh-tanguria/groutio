@@ -3,7 +3,7 @@
 **If it exists, grout it.** An original colorful 3D Indian comedy territory game and physics sandbox. Play in a browser without signing in.
 
 ## Status
-Brainrot, Grout ASMR, Classic, Sandbox, Practice, twelve Challenges and a rotating Daily Challenge are playable in Grout Nagar. Classic supports up to fifteen rivals, twelve powers and ten dynamic world events. Records, wardrobe unlocks and settings save on this browser. Results can be downloaded as branded PNGs. See [development progress](docs/PROGRESS.md) and the [Phase 5 delivery and verification](docs/PHASE_5.md).
+Brainrot, Grout ASMR, Classic, Sandbox, Practice, twelve Challenges and a rotating Daily Challenge are playable in Grout Nagar. Classic supports up to fifteen rivals, twelve powers and ten dynamic world events. Records, wardrobe unlocks and settings save on this browser. Results can be downloaded as branded PNGs. See [development progress](docs/PROGRESS.md) and the [Play Anywhere verification](docs/PHASE_6.md).
 
 ## Product
 Players control a blocky mistri with a grout tool. Gather supplies, fill potholes, claim colored land, upgrade and cause cartoon chaos. Classic is a 3–5 minute timed match with AI competitors; Sandbox offers unrestricted experimentation. Original Hinglish comedy and quick replayable sessions make it suitable for short gameplay clips. Gameplay must remain entertaining after the meme trend fades.
@@ -51,7 +51,11 @@ node scripts/benchmark.mjs
 The production site builds to `dist/`. Use `npm run assets` to regenerate both original GLBs from [the asset script](scripts/generate-assets.mjs). See [asset provenance](public/assets/LICENSES.md).
 
 ## Release boundaries
-Desktop and touch browser controls, locally simulated rivals and local saves. See the Phase 5 verification matrix for device and browser coverage. Online PvP, multiple maps, cross-device progress, global leaderboard, native Android packaging and monetization are future features. Local leaderboard only until a real backend exists.
+Desktop and touch browser controls, locally simulated rivals and local saves. See the Phase 6 verification matrix for device and browser coverage. Online PvP, multiple maps, cross-device progress, global leaderboard, native Android packaging and monetization are future features. Local leaderboard only until a real backend exists.
 
 ## Licensing
 Use original brand/characters, custom procedural art or correctly licensed assets. Record author, source, license and modifications. Check domain and trademark availability separately before release. No official relationship to Paper.io, Minecraft or Roblox is implied.
+
+## Install and play offline
+
+Open **Settings → Install and offline play**. Wait for **Ready for offline play** before disconnecting. Settings also lets you tune touch controls and back up or restore local progress. See the [Phase 6 guide](docs/PHASE_6.md) for controls, deployment and verification.

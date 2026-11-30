@@ -42,6 +42,8 @@ export function loadPresentation() {
 }
 
 export function savePresentation(settings: Presentation) {
-  try { localStorage.setItem(PRESENTATION_KEY, JSON.stringify({ version: PRESENTATION_VERSION, ...settings })) }
-  catch { /* gameplay continues if storage is unavailable */ }
+  try {
+    localStorage.setItem(PRESENTATION_KEY, JSON.stringify({ version: PRESENTATION_VERSION, ...settings }))
+    return true
+  } catch { return false }
 }
