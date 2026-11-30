@@ -6,6 +6,7 @@ import { crews, tools } from '../core/classic'
 import type { CameraView } from '../core/sandbox'
 import type { Mode } from '../session'
 import { buildNeighborhood } from './neighborhood'
+import { PowerView } from './powerView'
 import { WorkshopView } from './workshop'
 
 const teams = [0xffffff, ...crews.map(crew => crew.color)]
@@ -53,6 +54,7 @@ class Character {
   private readonly tag: T.Sprite
   private readonly shadow = new T.Mesh(shadowShape, shadowMaterial)
   private readonly ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
+  private scale = 1
   private gait = 0
   private stride = 0
   private readonly tint: number
@@ -93,6 +95,10 @@ class Character {
     const difference = Math.atan2(Math.sin(heading - this.rig.rotation.y), Math.cos(heading - this.rig.rotation.y))
     this.rig.rotation.y += difference * (1 - Math.exp(-delta * 21))
     const y = T.MathUtils.lerp(actor.prevY, actor.y, alpha)
+    const scale = actor.chaos.active?.id === 'giant' ? 2.05 : 1
+    this.scale = time ? T.MathUtils.damp(this.scale, scale, 12, delta) : scale
+    this.rig.scale.setScalar(this.scale)
+    this.rig.visible = actor.chaos.active?.id !== 'loader'
     this.rig.position.set(x, y + .035, z)
     this.ring.position.set(x, y + .12, z)
     this.shadow.position.set(x + .12, y + .103, z + .10)
@@ -132,6 +138,7 @@ export class GameScene {
   private readonly followOffset = new T.Vector3(0, 4.8, 7.5)
   private readonly freeFocus = new T.Vector3()
   private view: CameraView = 'isometric'
+  private readonly powerViews = Array.from({ length: crews.length }, () => new PowerView(this.scene))
   private readonly workshop: WorkshopView
   private readonly dummy = new T.Object3D()
   private readonly ray = new T.Raycaster()
@@ -337,7 +344,7 @@ export class GameScene {
     }
     const free = view === 'free'
     const desiredSpan = (preview ? (this.aspect < .85 ? 24 : 21) : results ? (this.aspect < .85 ? 27 : 23)
-      : zoom * (free ? 22 : this.aspect < .85 ? 18 : 15.6)) - this.bump
+      : zoom * (free ? 22 : this.aspect < .85 ? 18 : 15.6) * (actor.radius > .4 ? 1.19 : 1)) - this.bump
     this.bump = T.MathUtils.damp(this.bump, 0, 5, delta)
     const dx = preview ? 12 + (this.aspect > 1.2 ? -4.8 : 0) : results ? 15 : free ? this.freeFocus.x : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
     const dz = preview ? 11.9 + (this.aspect < .85 ? 5 : 0) : results ? 13 : free ? this.freeFocus.z : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
@@ -364,6 +371,7 @@ export class GameScene {
     this.actors.forEach((rig, i) => {
       const worker = workers ? workers.get(i + 1) : game.workers[i]
       const role = game.sandbox && i > 0 ? game.sandbox.options.rival && i === 1 ? 'rival' : 'local' : undefined
+      this.powerViews[i].render(worker, game.time, preview, this.motion, mode === 'game' && i === 0)
       rig.render(worker, alpha, worldDelta, visualTime, preview, !!worker && worker.shieldUntil > game.time, role)
     })
     const active = mode === 'game' && game.phase !== 'countdown'
@@ -393,7 +401,9 @@ export class GameScene {
     if (event.kind === 'break' || event.kind === 'rebuild') this.renderer.shadowMap.needsUpdate = true
     if (this.motion || ['empty', 'countdown', 'start', 'finish'].includes(event.kind)) return
     const capture = event.kind === 'capture'
-    const count = capture ? Math.min(40, 13 + (event.value ?? 0)) : event.kind === 'repair' ? 16
+    const power = event.kind === 'power' || event.kind === 'power-step'
+    if (power && event.team === 1) this.bump = event.power === 'giant' ? .3 : .18
+    const count = power ? 12 : capture ? Math.min(40, 13 + (event.value ?? 0)) : event.kind === 'repair' ? 16
       : event.kind === 'paint' ? 3 : event.kind === 'break' || event.kind === 'smash' ? 18 : 8
     const tint = event.kind === 'repair' || event.kind === 'break' || event.kind === 'pickup' ? 0xffc46b : teams[event.team]
     for (let i = 0; i < count; i++) this.spawn(event.x, .15, event.z, tint)

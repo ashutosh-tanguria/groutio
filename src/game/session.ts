@@ -1,3 +1,4 @@
+import { powers, type PowerId } from './core/powers'
 import { GameAudio } from './audio'
 import { DEFAULT_CLASSIC, tools, type ClassicOptions, type Phase, type Standing } from './core/classic'
 import { FixedClock } from './core/clock'
@@ -24,6 +25,7 @@ export interface Score {
   captured: number
   cuts: number
   bestCombo: number
+  chaos?: { meter: number; offer: PowerId[]; active?: PowerId; remaining: number; cooldown: number }
   workshop?: { unlimited: boolean; built: number; broken: number; undo: number; turn: number }
 }
 
@@ -119,6 +121,9 @@ export class Session {
       respawn: actor.respawnAt ? Math.max(0, actor.respawnAt - this.game.time) : 0,
       shield: actor.shieldUntil > this.game.time, xp: actor.xp, tier: actor.tier, combo: actor.combo,
       captured: actor.captured, cuts: actor.cuts, bestCombo: actor.bestCombo,
+      chaos: (this.game.classic || world) ? { meter: actor.chaos.meter, offer: actor.chaos.offer,
+        active: actor.chaos.active?.id, remaining: Math.max(0, (actor.chaos.active?.ends ?? 0) - this.game.time),
+        cooldown: Math.max(0, actor.chaos.cooldownUntil - this.game.time) } : undefined,
       workshop: world && { unlimited: world.options.unlimited, built: world.built, broken: world.broken,
         undo: world.undoDepth, turn: world.target?.turn ?? 0 },
     })
@@ -140,7 +145,11 @@ export class Session {
       }
       if (event.team !== 1) continue
       this.audio.play(event.kind)
-      if (event.kind in messages) {
+      if (event.kind === 'power' && event.power) {
+        announce(`${powers[event.power].name} · THEKEDAAR MODE!`, 5)
+      } else if (event.kind === 'power-end' && event.power) {
+        announce(`${powers[event.power].name} ended`, 5)
+      } else if (event.kind in messages) {
         announce(messages[event.kind as keyof typeof messages], 1)
       } else if (event.kind === 'cut') {
         announce(event.other ? 'Arre yaar! Your trail got cut.' : 'Arre yaar! Trail lost.', 4)

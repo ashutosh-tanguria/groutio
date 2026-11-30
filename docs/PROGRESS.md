@@ -9,7 +9,8 @@ Updated 30 November 2026.
 | 2 Classic | Verified in Chromium | Timed rounds, loop capture, contest and trail interruption, rival crews, economy, destructible barricades, standings and replay. |
 | 3A Sandbox | Verified in Chromium | Untimed workshop with destructible modules, construction, physics, camera modes and reset. |
 | 3B Classic rivals | Verified in Chromium | Eight personalities, three difficulties, safer respawns and seeded match coverage. |
-| 4A–4C Chaos, events and challenges | Planned | Three starting powers, then a seeded event director and local progression. |
+| 4A Chaos and signature powers | Verified in Chromium | Chaos meter, Groutzilla, Grout Tsunami and JCB Rampage. |
+| 4B–4C Events and challenges | Planned | Nine additional powers, world events, challenges and local progression. |
 | 5–7 Polish, mobile and launch | Planned | Game feel, mobile performance and PWA, share cards and optional recording. |
 
 ## Classic rules and implementation
@@ -55,6 +56,10 @@ Sampled five seconds of animation frames after warm-up in Chromium 159 with Inte
 
 Forced SwiftShader samples averaged 1.6 FPS on desktop and 6.4 FPS in touch portrait on the same host. The touch numbers use the desktop GPU. Physical-device and other browser measurements remain pending.
 
-## Next checkpoint
+## Phase 4A Chaos and signature powers
 
-Start Phase 4A. Add Chaos gain for risky closures, combos, repairs and trail cuts, then a seeded three-choice offer with Grout Tsunami, Reverse Grout and Super Trowel. Test activation, expiry, cooldown, spawn counterplay and gain caps alongside the Classic regressions.
+- Classic awards capped Chaos for closures, contested land, escapes, cuts and first-time repairs. Three seeded choices unlock at 100. Inputs are 1–3 or the on-screen buttons. Sandbox can select any unlocked registry entry directly. Activation, expiry, knockout and cooldown use the fixed simulation clock.
+- Groutzilla increases collision size and spray reach at reduced speed. Tsunami telegraphs for 0.65 s, then converts at most 23 unprotected tiles along a 9-cell strip. The loader accelerates and steers with momentum, brakes with Dash and works its bucket with Spray. Classic supports destructible barricades. Sandbox also supports modular structures, bounded debris and loose props.
+- `npm test` passed 37 tests. Typecheck and production build passed. Eight Chromium scenarios passed against production, including the original seven and a signature-power Sandbox smoke test. Inspected home, Classic, mobile portrait and all three power captures. Physical devices and player enjoyment remain unverified.
+- Next checkpoint adds the nine remaining powers, AI power use and counterplay, ten seeded world events and workshop event controls.
+- Production benchmark with `node scripts/benchmark.mjs` on Chromium 159 / Intel UHD TGL GT2 at 1280 × 720. Classic with 15 Expert rivals and the three isolated powers ran at about 60 FPS with p95 frame times under 17 ms. Wave sampled 2.1 s, other cases 5 s.

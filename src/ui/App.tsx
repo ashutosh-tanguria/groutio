@@ -4,6 +4,7 @@ import { DEFAULT_CLASSIC, RIVAL_COUNTS, ROUND_LENGTHS, tools, type ClassicOption
 import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool } from '../game/core/sandbox'
 import { Entrants, MatchLadder, MatchResults, MatchTimer } from './MatchHud'
 import { difficulties, difficultyKeys, type Difficulty } from '../game/core/rivalProfiles'
+import { ChaosHud } from './ChaosHud'
 import { WorkshopHud, WorkshopSettings } from './WorkshopHud'
 
 function Icon({ name }: { name: 'pause' | 'sound' | 'muted' | 'arrow' | 'pin' | 'bolt' | 'spray' }) {
@@ -279,6 +280,8 @@ export function App() {
           {score.combo > 1 && <span className="combo">×{score.combo} combo</span>}
         </div>}
       </>}
+      {mode === 'game' && score.chaos && !score.countdown && <ChaosHud chaos={score.chaos} sandbox={!!workshop}
+        activate={power => { session.current?.controls.requestPower(power); host.current?.focus() }} />}
       <div role="status" className="toast">{notice}</div>
       {mode === 'game' && session.current && <TouchControls session={session.current} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
     </>}

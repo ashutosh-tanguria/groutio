@@ -530,3 +530,40 @@ kbd {
 @media (pointer: coarse) {
   .side-modes button { min-height: 39px; }
 }
+
+.chaos-panel {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  width: min(330px, 90vw);
+  padding: 8px 12px;
+  border: 2px solid #203739;
+  border-radius: 11px;
+  background: #fff5df;
+  box-shadow: 0 3px #203739;
+  color: #203739;
+}
+.chaos-heading, .power-picker { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.chaos-panel progress { width: 100%; height: 9px; accent-color: #ba48ad; }
+.chaos-panel button, .chaos-panel select {
+  font: inherit; font-weight: 800; background: #efe2ff; color: inherit;
+  border: 1px solid #203739; border-radius: 6px; padding: 5px 7px;
+}
+.power-offer { display: flex; gap: 4px; }
+.power-offer button { flex: 1; font-size: .82rem; }
+.power-offer small { display: block; font-size: .68rem; line-height: 1.05; }
+@media (pointer: coarse) {
+  .chaos-panel { bottom: max(191px, calc(env(safe-area-inset-bottom) + 183px)); width: min(300px, 84vw); }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .chaos-panel { bottom: 78px; width: min(290px, 44vw); }
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  .classic .toast, .sandbox .toast { bottom: max(274px, calc(env(safe-area-inset-bottom) + 266px)); }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .classic .toast, .sandbox .toast { bottom: 151px; }
+}

@@ -6,6 +6,7 @@ import {
 import { ClassicRival } from './rival'
 import { difficultyKeys, type Difficulty } from './rivalProfiles'
 import { Sandbox, type SandboxOptions, type SandboxTool, type WorkshopEvent } from './sandbox'
+import { Chaos, drive, powers, wavePosition, WAVE_HALF_WIDTH, WAVE_WARNING, type PowerId } from './powers'
 import { Territory } from './territory'
 
 export { STEP } from './classic'
@@ -22,6 +23,7 @@ export interface Command {
   aimZ: number
   spray: boolean
   dash: boolean
+  power?: number | PowerId
   workshop?: { tool: SandboxTool; turn: number; use: boolean; target?: { x: number; z: number }; undo: boolean }
 }
 
@@ -61,25 +63,30 @@ export interface Worker {
   comboUntil: number
   bestCombo: number
   reachedAt: number
+  chaos: Chaos
+  radius: number
+  destroyed: number
+  dangerUntil: number
 }
 
 export interface GameEvent {
   kind: 'paint' | 'repair' | 'refill' | 'dash' | 'empty' | 'capture' | 'cut' | 'respawn'
-    | 'upgrade' | 'pickup' | 'break' | 'rebuild' | 'countdown' | 'start' | 'finish' | WorkshopEvent
+    | 'power' | 'power-end' | 'power-step' | 'upgrade' | 'pickup' | 'break' | 'rebuild' | 'countdown' | 'start' | 'finish' | WorkshopEvent
   x: number
   z: number
   team: number
   value?: number
   other?: number
+  power?: PowerId
 }
 
-const worker = (id: number, x: number, z: number): Worker => ({
+const worker = (id: number, x: number, z: number, random: () => number): Worker => ({
   id, x, z, prevX: x, prevZ: z, aimX: 0, aimZ: id === 1 ? -1 : 1,
   y: 0, prevY: 0, vy: 0,
   moving: false, spraying: false, supply: tools[0].capacity, repairs: 0,
   dash: 0, dashTime: 0, dashX: 0, dashZ: 0, dashHit: -1, sprayCooldown: 0, nextDirect: 0,
   home: cellAt(x, z), path: [], respawnAt: 0, shieldUntil: 0, captured: 0, cuts: 0,
-  xp: 0, tier: 0, combo: 0, comboUntil: 0, bestCombo: 0, reachedAt: 0,
+  xp: 0, tier: 0, combo: 0, comboUntil: 0, bestCombo: 0, reachedAt: 0, chaos: new Chaos(random), radius: BODY_RADIUS, destroyed: 0, dangerUntil: 0,
 })
 
 const finite = (n: number) => Number.isFinite(n) ? n : 0
@@ -105,6 +112,7 @@ export class Simulation {
   private nextEmpty = 0
   private target = -1
   private randomState: number
+  private powerSeed: number
   private lastPlayerBotCut = -Infinity
   private playerRecovery = SPAWN_SHIELD
 
@@ -119,7 +127,8 @@ export class Simulation {
     this.territory = new Territory(bots + 1)
     this.previousCounts = new Uint16Array(bots + 2)
     this.randomState = seed >>> 0
-    this.workers = crews.slice(0, bots + 1).map(({ x, z }, i) => worker(i + 1, x + .5, z + .5))
+    this.powerSeed = (seed ^ 0x6b18b1d) >>> 0
+    this.workers = crews.slice(0, bots + 1).map(({ x, z }, i) => worker(i + 1, x + .5, z + .5, this.powerRandom))
     if (workshop) {
       this.sandbox = new Sandbox(workshop, this.blocked, () => this.random())
       this.workers.splice(1)
@@ -154,7 +163,7 @@ export class Simulation {
       [4, 24.5, 20.5, options.locals]] as const) {
       if (!enabled) continue
       const spawn = this.sandbox.walkable(x, z, 0, BODY_RADIUS) ? [x, z] : [this.workers[0].x, this.workers[0].z]
-      this.workers.push(visitors.get(id) ?? worker(id, spawn[0], spawn[1]))
+      this.workers.push(visitors.get(id) ?? worker(id, spawn[0], spawn[1], this.powerRandom))
     }
   }
 
@@ -194,6 +203,7 @@ export class Simulation {
     if (this.classic && this.ticks >= this.duration) {
       this.phase = 'results'
       for (const actor of this.workers) {
+        this.endPower(actor)
         this.territory.clearTrail(actor.path)
         actor.moving = actor.spraying = false
       }
@@ -216,6 +226,11 @@ export class Simulation {
   private random() {
     this.randomState = (Math.imul(1664525, this.randomState) + 1013904223) >>> 0
     return this.randomState / 4294967296
+  }
+
+  private readonly powerRandom = () => {
+    this.powerSeed = (Math.imul(1664525, this.powerSeed) + 1013904223) >>> 0
+    return this.powerSeed / 4294967296
   }
 
   walkable(x: number, z: number, radius = BODY_RADIUS) {
@@ -246,12 +261,26 @@ export class Simulation {
       actor.aimX = ax / aimLength
       actor.aimZ = az / aimLength
     }
+    actor.chaos.tick()
+    if (actor.chaos.active && this.time >= actor.chaos.active.ends) this.endPower(actor)
+    if (command.power !== undefined && (this.classic || this.sandbox)) {
+      const id = typeof command.power === 'number' ? actor.chaos.offer[command.power] : command.power
+      if (id && (id !== 'giant' || this.fits(actor, .69)) && (id !== 'loader' || this.fits(actor, .48))
+        && actor.chaos.start(id, this.time, actor.x, actor.z, actor.aimX, actor.aimZ, !!this.sandbox)) {
+        actor.dashTime = 0
+        this.events.push({ kind: 'power', team: actor.id, x: actor.x, z: actor.z, power: id })
+      }
+    }
+    const power = actor.chaos.active
+    const giant = power?.id === 'giant'
+    const mounted = power?.id === 'loader'
+    actor.radius = giant ? .69 : mounted ? .48 : BODY_RADIUS
     actor.prevX = actor.x
     actor.prevZ = actor.z
     actor.prevY = actor.y
     actor.dash = Math.max(0, actor.dash - STEP)
     actor.dashTime = Math.max(0, actor.dashTime - STEP)
-    if (command.dash && actor.dash === 0) {
+    if (command.dash && !giant && !mounted && actor.dash === 0) {
       actor.dash = 1.45
       actor.dashTime = .18
       actor.dashHit = -1
@@ -260,8 +289,10 @@ export class Simulation {
       this.emit('dash', actor)
     }
     const burst = actor.dashTime > 0
-    const dx = burst ? actor.dashX * 14 : moveX * speed
-    const dz = burst ? actor.dashZ * 14 : moveZ * speed
+    const vehicle = mounted ? drive(power, moveX, moveZ, command.dash || power.action > this.time) : undefined
+    if (mounted && command.dash) power.action = this.time + .45
+    const dx = vehicle?.x ?? (burst ? actor.dashX * 14 : moveX * speed * (giant ? .68 : 1))
+    const dz = vehicle?.z ?? (burst ? actor.dashZ * 14 : moveZ * speed * (giant ? .68 : 1))
     const x = actor.x + dx * STEP
     const z = actor.z + dz * STEP
     if (burst && this.classic) this.breakProp(actor, cellAt(x + actor.dashX * BODY_RADIUS, z + actor.dashZ * BODY_RADIUS))
@@ -274,10 +305,15 @@ export class Simulation {
         actor.dashHit = cell
       }
     }
+    if (power && ((giant && magnitude > .1) || mounted && (command.spray || power.speed > 2.6)) && this.time >= power.next) {
+      power.next = this.time + (giant ? .36 : .28)
+      this.heavyImpact(actor, x, z, dx, dz, command.spray)
+    }
+    if (power?.id === 'wave') this.updateWave(actor, power)
     const canMove = (x: number, z: number) => sandbox
-      ? sandbox.walkable(x, z, actor.y, BODY_RADIUS)
-        && (actor.y >= .65 || sandbox.contact(x, z, burst ? actor.dashX : moveX, burst ? actor.dashZ : moveZ, burst && actor.id === 1, impact))
-      : this.walkable(x, z)
+      ? sandbox.walkable(x, z, actor.y, actor.radius)
+        && (actor.y >= .65 || sandbox.contact(x, z, burst ? actor.dashX : moveX, burst ? actor.dashZ : moveZ, (burst || giant || mounted) && actor.id === 1, impact))
+      : this.walkable(x, z, actor.radius)
     const start = cellAt(actor.x, actor.z)
     if (canMove(x, actor.z)) actor.x = x
     const middle = cellAt(actor.x, actor.z)
@@ -340,7 +376,11 @@ export class Simulation {
   }
 
   private spray(actor: Worker) {
-    const { brush, range } = tools[actor.tier]
+    const giant = actor.chaos.active?.id === 'giant'
+    const loader = actor.chaos.active?.id === 'loader'
+    const tool = tools[actor.tier]
+    const brush = tool.brush + (giant ? .65 : loader ? .35 : 0)
+    const range = tool.range + (giant ? 1.35 : 0)
     let reach: number = range
     for (let d = .5; d <= range; d += .25) {
       const hit = cellAt(actor.x + actor.aimX * d, actor.z + actor.aimZ * d)
@@ -385,7 +425,7 @@ export class Simulation {
             this.repair(actor, cell)
             continue
           }
-          if (this.time < actor.nextDirect || along > DIRECT_REACH || actor.path.length || this.owner[cellAt(actor.x, actor.z)] !== actor.id
+          if (this.time < actor.nextDirect || along > DIRECT_REACH + (giant ? 1 : loader ? .4 : 0) || actor.path.length || this.owner[cellAt(actor.x, actor.z)] !== actor.id
             || this.territory.trail[cell] || !neighbors[cell].some(next => this.owner[next] === actor.id)) continue
         }
         if (this.owner[cell] === actor.id || this.time < this.territory.protectedUntil[cell]) continue
@@ -416,6 +456,8 @@ export class Simulation {
       if (actor.path.length) this.capture(actor, cell)
       return
     }
+    if (actor.id === 1 && this.workers.some(other => other.id !== actor.id && !other.respawnAt
+      && Math.hypot(other.x - actor.x, other.z - actor.z) < 2.7)) actor.dangerUntil = this.time + 3
     if (trail[cell] === actor.id || !actor.path.length && this.owner[from] !== actor.id) return
     if (trail[cell] || actor.supply < TRAIL_COST) {
       if (actor.path.length) this.knockOut(actor)
@@ -430,11 +472,18 @@ export class Simulation {
     const cells = this.territory.closeLoop(actor.id, actor.path)
     this.territory.clearTrail(actor.path)
     let earned = 0
+    let contested = 0
+    const exposed = cells.size
+    const behind = this.counts.some((count, id) => id !== 0 && id !== actor.id && count > this.counts[actor.id] + 6)
     for (const cell of cells) {
       const other = this.territory.trail[cell]
       if (other && !this.cutTrail(actor, cell)) continue
       const delay = Math.min(.52, Math.hypot(cellX(cell) - cellX(end), cellZ(cell) - cellZ(end)) * .034)
-      if (this.claim(actor, cell, delay)) earned++
+      const rivalTurf = this.owner[cell] !== 0 && this.owner[cell] !== actor.id
+      if (this.claim(actor, cell, delay)) {
+        earned++
+        if (rivalTurf) contested++
+      }
     }
     if (!earned) return
     if (earned >= 4) {
@@ -443,6 +492,8 @@ export class Simulation {
       actor.bestCombo = Math.max(actor.combo, actor.bestCombo)
       this.gainXp(actor, Math.ceil(earned / 2) + Math.min(3, actor.combo - 1) * 2)
     }
+    if (earned >= 4) actor.chaos.gain(Math.min(25, 4 + earned * 1.35 + contested * 1.2
+      + (behind ? 4 : 0) + (actor.dangerUntil > this.time ? 5 : 0) + Math.min(5, exposed - 4)), this.time, undefined, actor.combo)
     this.emit('capture', actor, undefined, undefined, earned)
   }
 
@@ -458,6 +509,7 @@ export class Simulation {
     this.damage[cell] = 0
     this.dirty.add(cell)
     actor.repairs++
+    if (this.classic) actor.chaos.gain(kind === 'rebuild' ? 9 : 10, this.time, 'repair:' + cell, actor.combo)
     actor.supply = Math.min(tools[actor.tier].capacity, actor.supply + REPAIR_REFUND)
     if (this.classic) this.gainXp(actor, 8)
     this.emit(kind, actor, cellX(cell), cellZ(cell))
@@ -478,6 +530,7 @@ export class Simulation {
     const victim = this.workers[team - 1]
     if (victim.respawnAt || this.time < victim.shieldUntil) return false
     actor.cuts++
+    actor.chaos.gain(this.counts[team] > this.counts[actor.id] ? 23 : 17, this.time, 'cut:' + team, actor.combo)
     this.knockOut(victim, actor.id)
     this.gainXp(actor, 5)
     return true
@@ -492,6 +545,7 @@ export class Simulation {
       }
     }
     this.territory.clearTrail(actor.path)
+    this.endPower(actor)
     actor.respawnAt = (this.ticks + Math.round(RESPAWN_DELAY / STEP)) * STEP
     actor.supply = Math.max(24, actor.supply * .7)
     actor.spraying = actor.moving = false
@@ -535,8 +589,63 @@ export class Simulation {
   private breakProp(actor: Worker, cell: number) {
     if (this.props[cell] !== 1) return
     this.props[cell] = 2
+    actor.destroyed++
     this.dirty.add(cell)
     this.emit('break', actor, cellX(cell), cellZ(cell))
+  }
+
+  private fits(actor: Worker, radius: number) {
+    return this.sandbox ? this.sandbox.walkable(actor.x, actor.z, actor.y, radius) : this.walkable(actor.x, actor.z, radius)
+  }
+
+  private endPower(actor: Worker) {
+    const power = actor.chaos.active
+    if (!power) return
+    actor.chaos.stop(this.time)
+    actor.radius = BODY_RADIUS
+    this.events.push({ kind: 'power-end', team: actor.id, x: actor.x, z: actor.z, power: power.id })
+  }
+
+  private heavyImpact(actor: Worker, x: number, z: number, dx: number, dz: number, spray: boolean) {
+    const speed = Math.hypot(dx, dz)
+    const forwardX = speed > .2 ? dx / speed : actor.aimX
+    const forwardZ = speed > .2 ? dz / speed : actor.aimZ
+    const reach = actor.radius + (spray ? .49 : .23)
+    for (const offset of [-.38, 0, .38]) {
+      this.powerImpact(actor, cellAt(x + forwardX * reach - forwardZ * offset, z + forwardZ * reach + forwardX * offset))
+    }
+    this.events.push({kind: 'power-step', team: actor.id, x, z, power: actor.chaos.active?.id})
+  }
+
+  private powerImpact(actor: Worker, cell: number) {
+    if (cell < 0) return
+    if (this.sandbox) {
+      this.sandbox.hit(cell, this.workers, (kind, x, z) => this.emit(kind, actor, x, z))
+      this.sandbox.contact(cellX(cell), cellZ(cell), actor.aimX, actor.aimZ, true, (kind, x, z) => this.emit(kind, actor, x, z))
+    } else this.breakProp(actor, cell)
+  }
+
+  private updateWave(actor: Worker, power: NonNullable<Chaos['active']>) {
+    if (this.time < power.started + WAVE_WARNING) return
+    for (let z = Math.floor(power.z - 10); z <= power.z + 10; z++) {
+      for (let x = Math.floor(power.x - 10); x <= power.x + 10; x++) {
+        const cell = cellAt(x, z)
+        if (this.blocked[cell] !== 0) continue
+        const { along, across, front } = wavePosition(power, this.time, x + .5, z + .5)
+        if (along < .3 || along > powers.wave.radius || across > WAVE_HALF_WIDTH || along > front || along < front - .7
+          || power.hit.has(cell) || this.time < this.territory.protectedUntil[cell]) continue
+        power.hit.add(cell)
+        this.powerImpact(actor, cell)
+        if (power.affected >= 23) continue
+        if (this.sandbox) {
+          if (this.damage[cell]) { this.repair(actor, cell); power.affected++ }
+          continue
+        }
+        if (this.workers.some(other => other.id !== actor.id && !other.respawnAt && Math.hypot(other.x - x - .5, other.z - z - .5) < .8)) continue
+        if (this.territory.trail[cell] && !this.cutTrail(actor, cell)) continue
+        if (this.claim(actor, cell, .08)) power.affected++
+      }
+    }
   }
 
   private aiCommand(): Command {

@@ -1,6 +1,7 @@
 import { Vector2, Vector3 } from 'three'
 import type { GameScene } from '../render/scene'
 import { type Command, type Worker } from '../core/simulation'
+import type { PowerId } from '../core/powers'
 import type { SandboxTool } from '../core/sandbox'
 
 const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'Space'])
@@ -16,6 +17,7 @@ export class Controls {
   private aiming = false
   private mousePointer: number | null = null
   private dash = false
+  private power?: number | PowerId
   private workshopUse = false
   private workshopUndo = false
   private workshopTurn = 0
@@ -24,6 +26,10 @@ export class Controls {
   constructor(canvas: HTMLCanvasElement, active: () => boolean, workshop: () => boolean) {
     const options = { signal: this.abort.signal }
     window.addEventListener('keydown', event => {
+      if (active() && !event.repeat && /^Digit[1-3]$/.test(event.code)
+        && !(event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)) {
+        this.power = Number(event.code.at(-1)) - 1
+      }
       if (active() && workshop() && !event.repeat && !event.altKey && !event.metaKey
         && !(event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)) {
         if (event.code === 'KeyR') this.rotateWorkshop()
@@ -78,6 +84,8 @@ export class Controls {
       ax = this.target.x - player.x
       az = this.target.z - player.z
     }
+    const power = this.power
+    this.power = undefined
     const dash = this.dash
     this.dash = false
     const workshop = tool && {
@@ -88,9 +96,11 @@ export class Controls {
     this.workshopPoint = null
     return {
       moveX: this.movement.x, moveZ: this.movement.y, aimX: ax, aimZ: az,
-      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash, workshop,
+      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash, workshop, power,
     }
   }
+
+  requestPower(power: number | PowerId) { this.power = power }
 
   requestDash() {
     this.dash = true
@@ -101,6 +111,7 @@ export class Controls {
   rotateWorkshop() { this.workshopTurn = (this.workshopTurn + 1) % 4 }
 
   reset() {
+    this.power = undefined
     this.stick.set(0, 0)
     this.pressed.clear()
     this.mousePointer = null
