@@ -42,3 +42,16 @@ test('audio settings migrate and Classic coaching can be skipped or enabled agai
   await page.getByRole('button', { name: 'Resume' }).click()
   await expect(page.getByLabel('Play tip', { exact: true })).toContainText('Move')
 })
+
+test('real-time Sandbox remains responsive through rests in its soundtrack', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Sandbox', exact: true }).click()
+  await page.waitForTimeout(2600)
+  await page.getByText('World events & rides', { exact: true }).click()
+  await page.getByRole('button', { name: 'Trigger event' }).click()
+  await expect(page.getByLabel('Active world event')).toContainText('Bhains Stampede')
+  await expect(page.getByLabel('Active world event')).not.toContainText('Incoming')
+  expect(errors).toEqual([])
+})

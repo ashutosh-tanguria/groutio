@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { challengeIds, challenges, challengeSpec, dailyChallenge, type ChallengeId } from '../../src/game/core/challenges'
+import { ClassicRival } from '../../src/game/core/rival'
 import { cellAt } from '../../src/game/core/map'
 import { DEFAULT_SANDBOX, type SandboxTool } from '../../src/game/core/sandbox'
 import { Simulation, idle, STEP, type Command } from '../../src/game/core/simulation'
@@ -122,11 +123,44 @@ describe('Challenge runs', () => {
     expect(game.challenge?.result.status).toBe('cleared')
   })
 
+  it('clears Zero Damage by spraying six distinct potholes along open routes', () => {
+    const game = start('clean')
+    const repair = (aimX: number, aimZ: number) => advance(game, .35, { ...idle, aimX, aimZ, spray: true,
+      workshop: { tool: 'grout', turn: 0, use: false, undo: false } })
+    repair(1, 0)
+    go(game, 9.5, 18.5)
+    repair(0, 1)
+    go(game, 5.5, 17.5)
+    repair(0, -1)
+    go(game, 8.5, 14.5)
+    repair(0, -1)
+    go(game, 10.5, 12.5)
+    go(game, 12.5, 9.5)
+    repair(0, -1)
+    go(game, 12.5, 7.5)
+    go(game, 17.5, 7.5)
+    repair(0, 1)
+    expect(game.challenge?.result.status).toBe('cleared')
+    expect(game.sandbox?.broken).toBe(0)
+  })
+
   it('fails Zero Damage immediately when a structure is fully destroyed', () => {
     const game = start('clean')
     edit(game, 'wreck', 13.5, 16.5)
     edit(game, 'wreck', 13.5, 16.5)
     expect(game.challenge?.result.status).toBe('failed')
+  })
+
+  it('can finish in the top eight against fifteen Expert rivals using ordinary input commands', () => {
+    const game = new Simulation(45, { bots: 15, seconds: 90, difficulty: 'expert', events: true, botPowers: true },
+      undefined, { challenge: 'rivals', seed: 45 })
+    const driver = new ClassicRival(2, () => .37, 'expert')
+    for (let i = 0; i < 94 / STEP && game.phase !== 'results'; i++) {
+      const player = game.workers[0]
+      game.step(game.phase === 'playing' && !player.respawnAt ? driver.command(game, player) : idle)
+    }
+    expect(game.challenge?.result.status).toBe('cleared')
+    expect(game.challenge?.result.progress).toBeLessThanOrEqual(8)
   })
 
   it('clears the last stand after banking actual survival time', () => {

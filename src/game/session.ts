@@ -1,10 +1,12 @@
+import { restorationTypes, type CasualMode, type CasualOptions, type GroutColor, type RestorationId } from './core/restoration'
+import { locals } from './core/brainrot'
 import type { GraphicsQuality } from './render/quality'
 import { challengeSpec, type ChallengeOptions, type ChallengeResult } from './core/challenges'
 import { secrets, type SecretId } from './core/secrets'
 import type { AchievementId, CosmeticId, RunRecord } from './profile'
 import { worldEvents, type WorldEventId } from './core/worldEvents'
 import { powers, type PowerId } from './core/powers'
-import { coachSteps, highlight, progressCoach, SubtitleGate, type Highlight } from './feedback'
+import { auraCaption, coachSteps, highlight, progressCoach, SubtitleGate, type Highlight } from './feedback'
 import { GameAudio, type AudioMix } from './audio'
 import { DEFAULT_CLASSIC, tools, type ClassicOptions, type Phase, type Standing } from './core/classic'
 import { FixedClock } from './core/clock'
@@ -42,10 +44,13 @@ export interface Score {
   world?: { id: WorldEventId; warning: number; health: number; seconds: number }
   ride?: 'loader' | 'buffalo'
   chaos?: { allowed?: readonly PowerId[]; meter: number; offer: PowerId[]; active?: PowerId; remaining: number; cooldown: number }
+  casual?: CasualMode
+  brainrot?: { points: number; actions: number; variety: number }
+  restoration?: { featured: RestorationId; hits: number; total: number; complete: number; strokes: number; color: GroutColor }
   workshop?: { unlimited: boolean; built: number; broken: number; undo: number; turn: number }
 }
 
-export type GameOptions = ClassicOptions | SandboxOptions | ChallengeOptions | null
+export type GameOptions = ClassicOptions | SandboxOptions | ChallengeOptions | CasualOptions | null
 const messages = {
   repair: 'Pothole? Kahan pothole? +7 grout',
   rebuild: 'Jugaad complete! Barricade back.',
@@ -74,6 +79,9 @@ export class Session {
   private last = 0
   private lastReport = 0
   private seed = 93103
+  private casualSeed = Math.floor(Math.random() * 0x100000000)
+  private aura = true
+  private nextAura = 0
   private motion = matchMedia('(prefers-reduced-motion: reduce)').matches
   private recorded = false
   private personalRecord = ''
@@ -86,7 +94,8 @@ export class Session {
   constructor(host: HTMLElement, private readonly score: (value: Score) => void,
     private readonly notice: (text: string) => void, private readonly onFinish: () => void,
     private readonly onRecord: (record: RunRecord) => { record: string; earned: AchievementId[] },
-    private readonly onDiscovery: (id: SecretId) => void, private readonly onCoachDone: () => void) {
+    private readonly onDiscovery: (id: SecretId) => void, private readonly onCoachDone: () => void,
+    private readonly onAura: (line: string) => void) {
     this.scene = new GameScene(host)
     this.controls = new Controls(this.scene.canvas, () => this.mode === 'game', () => !!this.game.sandbox)
   }
@@ -115,11 +124,14 @@ export class Session {
       this.coachStep = 0
       this.subtitles = new SubtitleGate()
       this.highlights.length = 0
+      this.nextAura = 0
       if (options !== undefined) this.options = options
       const current = mode === 'game' ? this.options : null
+      const casual = current && 'casual' in current ? current : undefined
       const challenge = current && 'challenge' in current ? current : undefined
       const spec = challenge && challengeSpec(challenge.challenge)
-      const workshop = current && 'gravity' in current ? current : spec && spec.bots === undefined
+      const workshop = casual ? { ...DEFAULT_SANDBOX, unlimited: casual.casual === 'asmr' }
+        : current && 'gravity' in current ? current : spec && spec.bots === undefined
         ? { ...DEFAULT_SANDBOX, unlimited: false } : undefined
       const classic = current && 'seconds' in current ? current : spec?.bots !== undefined
         ? { seconds: spec.seconds, bots: spec.bots, difficulty: spec.difficulty,
@@ -128,7 +140,8 @@ export class Session {
         this.workshopTool = spec?.tools?.[0] ?? 'grout'
         this.workshopView = 'isometric'
       }
-      this.game = new Simulation(challenge ? challenge.seed : classic ? this.seed++ : 93103, classic, workshop, challenge || undefined)
+      this.game = new Simulation(casual ? casual.seed ?? this.casualSeed++ : challenge ? challenge.seed : classic ? this.seed++ : 93103,
+        classic, workshop, challenge || undefined, casual?.casual)
       this.alpha = 0
       if (previous === 'paused' || previous === 'results') this.scene.resetCamera()
       this.report()
@@ -137,14 +150,15 @@ export class Session {
   }
 
   configureWorkshop(options: SandboxOptions) {
-    if (this.game.challenge) return
+    if (this.game.challenge || this.game.casual) return
     this.options = options
     this.game.configureWorkshop(options)
     this.report()
   }
 
-  configurePresentation(settings: AudioMix & { reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean }, cosmetic: CosmeticId) {
+  configurePresentation(settings: AudioMix & { reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean; aura: boolean }, cosmetic: CosmeticId) {
     this.motion = settings.reduced
+    this.aura = settings.aura
     this.scene.configure(settings.reduced, settings.shake, cosmetic, settings.graphics)
     this.audio.configure(settings)
     if (this.coaching !== settings.coaching) {
@@ -168,6 +182,7 @@ export class Session {
     this.recorded = true
     const actor = game.workers[0]
     const { record, earned } = this.onRecord({
+      casual: game.casual && { mode: game.casual, score: game.brainrot?.points ?? game.restoration?.complete ?? 0 },
       mode: game.challenge ? 'challenge' : game.classic ? 'classic' : game.sandbox ? 'sandbox' : 'practice',
       finished: game.phase === 'results', rank: game.classic ? game.standings().find(entry => entry.id === 1)!.rank : 1,
       territory: game.classic ? game.percent(1) : 0, peakTerritory: game.peakTerritory,
@@ -194,8 +209,15 @@ export class Session {
     const actor = this.game.workers[0]
     const world = this.game.sandbox
     const encounter = this.game.world.encounter
+    const brainrot = this.game.brainrot
+    const project = this.game.restoration
+    const featured = project?.featured
     this.score({
-      phase: this.game.phase, challenge: this.game.challenge && { ...this.game.challenge.result },
+      phase: this.game.phase, casual: this.game.casual,
+      brainrot: brainrot && { points: brainrot.points, actions: brainrot.actions, variety: brainrot.variety },
+      restoration: project && featured && { featured: featured.id, hits: featured.strokes.length,
+        total: project.sites.length, complete: project.complete, strokes: project.strokes, color: project.color },
+      challenge: this.game.challenge && { ...this.game.challenge.result },
       destroyed: actor.destroyed, powersUsed: [...actor.chaos.used], record: this.personalRecord, earned: this.earned,
       coach: this.coaching && this.game.classic && !this.game.challenge && this.game.phase === 'playing' ? coachSteps[this.coachStep] : undefined,
       secret: this.game.nearSecret, standings: world ? [] : this.game.standings(), remaining: this.game.remaining, countdown: this.game.countdown,
@@ -206,7 +228,7 @@ export class Session {
       world: encounter && { id: encounter.id, warning: Math.max(0, encounter.starts - this.game.time), health: encounter.health,
         seconds: Math.max(0, encounter.ends - this.game.time) },
       ride: this.game.parkedRide?.id, activePowers: this.game.workers.filter(worker => worker.chaos.active).length,
-      chaos: (this.game.classic || world) ? { allowed: this.game.challenge?.spec.powers, meter: actor.chaos.meter, offer: actor.chaos.offer,
+      chaos: (this.game.classic || world) && this.game.casual !== 'asmr' ? { allowed: this.game.challenge?.spec.powers, meter: actor.chaos.meter, offer: actor.chaos.offer,
         active: actor.chaos.active?.id, remaining: Math.max(0, (actor.chaos.active?.ends ?? 0) - this.game.time),
         cooldown: Math.max(0, actor.chaos.cooldownUntil - this.game.time) } : undefined,
       workshop: world && { unlimited: world.options.unlimited, built: world.built, broken: world.broken,
@@ -217,6 +239,7 @@ export class Session {
   private feedback(events: GameEvent[]) {
     let message = ''
     let priority = 0
+    let aura = ''
     const announce = (text: string, weight: number) => {
       if (weight < priority) return
       message = text
@@ -238,12 +261,20 @@ export class Session {
       if (event.kind === 'power-step' && event.power === 'loader' && event.team === 1) this.audio.play('engine')
       if (event.kind === 'power-step' && event.power === 'buffalo' && event.team === 1) this.audio.play('buffalo')
       if (event.team !== 1) continue
-      const loss = event.kind === 'finish' && (this.game.challenge
+      if (this.aura && this.game.casual !== 'asmr' && this.game.time >= this.nextAura) {
+        aura ||= auraCaption(this.game, event)
+      }
+      const loss = event.kind === 'finish' && !this.game.casual && (this.game.challenge
         ? this.game.challenge.result.status === 'failed' : this.game.standings()[0]?.id !== 1)
       this.audio.play(loss ? 'loss' : event.kind, (event.x - this.game.workers[0].x) / 8)
       if (event.kind === 'secret' && event.secret) {
         this.onDiscovery(event.secret)
         announce(`Discovered · ${secrets[event.secret].name}`, 7)
+      } else if (event.kind === 'transform' && event.restoration && this.game.casual !== 'asmr') {
+        announce(restorationTypes[event.restoration].line, 6)
+      } else if (event.kind === 'reaction' && event.local) {
+        const local = locals[event.local]
+        announce(`${local.name} · ${event.value ? local.cheers : local.panic}`, 7)
       } else if (event.kind === 'world' && event.world) {
         announce(worldEvents[event.world].line, 6)
       } else if (event.kind === 'world-action' && event.world) {
@@ -265,6 +296,10 @@ export class Session {
       } else if (event.kind === 'break') {
         announce('Raasta clear! Spray to rebuild.', 2)
       }
+    }
+    if (aura) {
+      this.onAura(aura)
+      this.nextAura = this.game.time + 5.5
     }
     if (this.subtitles.accept(message, priority, this.game.time)) {
       this.notice(message)
@@ -305,8 +340,8 @@ export class Session {
         this.report()
       }
     }
-    this.audio.tick(this.mode === 'game' ? this.game.classic ? 'classic' : 'sandbox' : undefined)
-    if (this.mode === 'game' && this.game.workers[0].spraying) this.audio.play('spray')
+    this.audio.tick(this.mode === 'game' ? this.game.casual ?? (this.game.classic ? 'classic' : 'sandbox') : undefined)
+    if (this.mode === 'game' && this.game.casual !== 'asmr' && this.game.workers[0].spraying) this.audio.play('spray')
     this.scene.render(this.game, this.alpha, delta, elapsed,
       this.motion ? 0 : this.mode === 'menu' ? now / 1000 : this.game.time, this.mode, this.zoom,
       this.game.sandbox ? this.workshopView : 'isometric')

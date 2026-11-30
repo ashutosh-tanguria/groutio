@@ -11,6 +11,18 @@ Territory percentage is the primary result. Ties break by repair count, then by 
 ## Sandbox
 The Grout Nagar workshop offers untimed exploration with optional locals and a rival foreman who shoves on a cooldown. Wall sections take two hits and grout restores their strength. Place walls, ramps, raised decks and bridges over the drain. Spawn, knock around and remove crates or barrels. Finite grout uses the street refill pads. Undo covers placement, spawning and removal. Confirm a full reset from pause. Isometric and third-person follow keep the tools in reach. Free camera pans independently. Settings adjust gravity, supply and visitors during the session.
 
+## Brainrot
+
+Quick Play starts a 90-second workshop session. The player moves faster than in Classic and starts alongside repairable objects and one power offer. Repairs, destruction, prop impacts, transformations, powers and actions during encounters contribute to score. A first action of each kind earns a variety bonus. Per-category caps and per-object, per-cell or per-power keys limit farming. Buffalo collisions push the player and can trigger Aura captions.
+
+The seeded director offers an initial power and follows with fresh choices as cooldowns permit. It picks a single encounter at a time, checks nearby opportunities and remaining time, and uses compatible pairings when the player has an active power. Nearby visitors react to actual transformations, prop impacts and world actions. A finished score can be replayed or shared locally.
+
+## Grout ASMR
+
+Six untimed projects share the workshop movement and spray controls. Layer mint, marigold, rose or indigo strokes on courtyard tiles, a small wall, lane patches and three sculptures or objects. Hold spray to fill visible segments and reveal the completed model. The player can choose another project, hide progress, change camera and audio, or finish and replay at any point.
+
+The restoration registry supplies nine comedic props across Brainrot, Sandbox and ASMR. Timed spray pulses must reach a nearby target. Each site stores stroke colors and completes once per run. Brainrot and ASMR bests persist separately from Classic career progression.
+
 ## Input
 Desktop WASD/arrows, mouse aim (ray-to-ground), primary spray, Space dodge/jump depending mode, 1–3 mapped powers, Esc pause, optional remappable keys. Touch twin-stick or move stick plus drag aim, large spray and ability buttons, safe-area layout. Default auto-aim assist optional. Prevent stuck controls on blur/pointercancel; do not intercept inputs when menus active. No external game controller required. Pause local simulation on explicit pause/visibility change. Use click-to-start for audio.
 

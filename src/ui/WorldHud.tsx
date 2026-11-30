@@ -13,7 +13,9 @@ export function WorldHud({ score, session }: { score: Score; session: Session })
       <span>{active.warning ? `Incoming · ${active.warning.toFixed(1)}s`
         : active.id === 'boss' ? `${active.health}/8 health` : `${Math.ceil(active.seconds)}s`}</span>
     </div>}
-    {score.workshop && !score.challenge && <details className="world-menu">
+    {score.casual === 'brainrot' && mounted && <button className="brainrot-dismount quiet-button"
+      onClick={() => session.controls.requestRide('exit')}>Dismount</button>}
+    {score.workshop && !score.casual && !score.challenge && <details className="world-menu">
       <summary>World events & rides</summary>
       <div>
         <select aria-label="World event" value={event} onChange={e => setEvent(e.target.value as WorldEventId)}>

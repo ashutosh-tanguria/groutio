@@ -71,13 +71,15 @@ export interface Profile {
   powers: Partial<Record<PowerId, number>>
   best: Partial<Record<ChallengeId, Best>>
   daily: Record<string, Best>
+  casual: { brainrot: number; asmr: number }
 }
 export const freshProfile = (): Profile => ({
   version: VERSION, xp: 0, name: 'Mistri', equipped: 'default', stats: { ...statDefaults }, achievements: [],
-  secrets: [], potholes: [], powers: {}, best: {}, daily: {},
+  secrets: [], potholes: [], powers: {}, best: {}, daily: {}, casual: { brainrot: 0, asmr: 0 },
 })
 
 export interface RunRecord {
+  casual?: { mode: 'brainrot' | 'asmr'; score: number }
   mode: 'classic' | 'challenge' | 'sandbox' | 'practice'
   finished: boolean
   rank: number
@@ -146,6 +148,8 @@ export function decodeProfile(serialized: string | null): Profile {
     const record = bestRecord(value)
     if (record) profile.daily[key] = record
   }
+  const casual = object(raw.casual)
+  for (const mode of ['brainrot', 'asmr'] as const) profile.casual[mode] = Math.floor(num(casual[mode]))
   const equipped = flags([raw.equipped], cosmeticIds)[0]
   if (equipped && unlocked(profile, equipped)) profile.equipped = equipped
   return profile
@@ -197,6 +201,12 @@ function updateBest(current: Best | undefined, next: Best) {
 }
 
 export function recordRun(profile: Profile, run: RunRecord): { profile: Profile; record: string } {
+  if (run.casual) {
+    const { mode, score } = run.casual
+    if (!run.finished || score <= profile.casual[mode]) return { profile, record: '' }
+    return { profile: { ...profile, casual: { ...profile.casual, [mode]: score } },
+      record: mode === 'brainrot' ? 'New Brainrot best' : 'Most projects restored' }
+  }
   const p: Profile = { ...profile, stats: { ...profile.stats }, achievements: [...profile.achievements], powers: { ...profile.powers },
     potholes: [...new Set([...profile.potholes, ...run.potholes])], best: { ...profile.best }, daily: { ...profile.daily } }
   const s = p.stats

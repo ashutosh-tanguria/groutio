@@ -23,6 +23,7 @@ export class Controls {
   private finish = false
   private worldEvent?: Command['worldEvent']
   private ride?: Command['ride']
+  private restoration?: Command['restoration']
   private power?: number | PowerId
   private workshopUse = false
   private workshopUndo = false
@@ -102,6 +103,8 @@ export class Controls {
     const interact = this.interact
     const finishChallenge = this.finish
     this.interact = this.finish = false
+    const restoration = this.restoration
+    this.restoration = undefined
     const power = this.power
     this.power = undefined
     const dash = this.dash
@@ -114,7 +117,7 @@ export class Controls {
     this.workshopPoint = null
     return {
       moveX: this.movement.x, moveZ: this.movement.y, aimX: ax, aimZ: az,
-      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash, workshop, power, worldEvent, ride, interact, finishChallenge, lift: this.pressed.has('Space') || this.touchLift,
+      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash, workshop, restoration, power, worldEvent, ride, interact, finishChallenge, lift: this.pressed.has('Space') || this.touchLift,
     }
   }
 
@@ -123,6 +126,9 @@ export class Controls {
   requestEvent(event: NonNullable<Command['worldEvent']>) { this.worldEvent = event }
   requestRide(ride: NonNullable<Command['ride']>) { this.ride = ride }
 
+  requestRestoration(action: NonNullable<Command['restoration']>) {
+    this.restoration = { ...this.restoration, ...action }
+  }
   requestPower(power: number | PowerId) { this.power = power }
 
   requestDash() {
@@ -134,7 +140,7 @@ export class Controls {
   rotateWorkshop() { this.workshopTurn = (this.workshopTurn + 1) % 4 }
 
   reset() {
-    this.power = this.worldEvent = this.ride = undefined
+    this.power = this.worldEvent = this.ride = this.restoration = undefined
     this.touchLift = this.interact = this.finish = false
     this.stick.set(0, 0)
     this.pressed.clear()

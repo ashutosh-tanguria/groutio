@@ -77,6 +77,11 @@ export class Sandbox {
     }
   }
 
+  clearStarter() {
+    this.pieces.fill(undefined)
+    this.props.length = 0
+  }
+
   get undoDepth() { return this.history.length }
 
   configure(options: SandboxOptions) {

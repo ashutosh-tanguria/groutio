@@ -1,3 +1,5 @@
+import { BrainrotRun, BRAINROT_SECONDS, locals, type LocalId } from './brainrot'
+import { groutColors, Restoration, type CasualMode, type GroutColor, type RestorationId } from './restoration'
 import { CELLS, bags, barricades, cellAt, cellX, cellZ, depots, neighbors, potholes } from './map'
 import {
   COMBO_WINDOW, COUNTDOWN, DIRECT_INTERVAL, DIRECT_REACH, REPAIR_REFUND, RESPAWN_DELAY, SHIELD_TIME, SPAWN_SHIELD, STEP, TRAIL_COST,
@@ -26,6 +28,7 @@ export interface Command {
   aimZ: number
   spray: boolean
   dash: boolean
+  restoration?: { color?: GroutColor; next?: boolean; finish?: boolean }
   power?: number | PowerId
   lift?: boolean
   interact?: boolean
@@ -80,11 +83,12 @@ export interface Worker {
   bossWins: number
   eventActions: number
   guardHealth?: number
+  reaction?: { until: number; good: boolean }
 }
 
 export interface GameEvent {
   kind: 'paint' | 'repair' | 'refill' | 'dash' | 'empty' | 'capture' | 'cut' | 'respawn'
-    | 'secret' | 'world' | 'world-impact' | 'world-action' | 'power' | 'power-end' | 'power-step' | 'upgrade' | 'pickup' | 'break' | 'rebuild' | 'countdown' | 'start' | 'finish' | WorkshopEvent
+    | 'grout-stroke' | 'transform' | 'reaction' | 'secret' | 'world' | 'world-impact' | 'world-action' | 'power' | 'power-end' | 'power-step' | 'upgrade' | 'pickup' | 'break' | 'rebuild' | 'countdown' | 'start' | 'finish' | WorkshopEvent
   x: number
   z: number
   team: number
@@ -93,6 +97,9 @@ export interface GameEvent {
   power?: PowerId
   world?: WorldEventId
   secret?: SecretId
+  restoration?: RestorationId
+  color?: GroutColor
+  local?: LocalId
 }
 
 const worker = (id: number, x: number, z: number, random: () => number): Worker => ({
@@ -115,6 +122,10 @@ export class Simulation {
   readonly workers: Worker[]
   readonly events: GameEvent[] = []
   readonly classic: boolean
+  readonly casual?: CasualMode
+  readonly brainrot?: BrainrotRun
+  readonly restoration?: Restoration
+  private nextReaction = 0
   readonly difficulty: Difficulty
   readonly sandbox?: Sandbox
   readonly world: WorldDirector
@@ -144,7 +155,9 @@ export class Simulation {
   private lastPlayerBotCut = -Infinity
   private playerRecovery = SPAWN_SHIELD
 
-  constructor(seed = 93103, options?: ClassicOptions, workshop?: SandboxOptions, challenge?: ChallengeOptions) {
+  constructor(seed = 93103, options?: ClassicOptions, workshop?: SandboxOptions, challenge?: ChallengeOptions, casual?: CasualMode) {
+    this.casual = casual
+    if (casual === 'brainrot') this.brainrot = new BrainrotRun(this.powerRandom)
     const bots = options ? Math.round(Math.min(crews.length - 1, Math.max(0, finite(options.bots))))
       : workshop ? 3 : 1
     this.classic = !!options
@@ -158,15 +171,20 @@ export class Simulation {
     this.powerSeed = (seed ^ 0x6b18b1d) >>> 0
     this.world = new WorldDirector(this.powerRandom, !!options && (options.events ?? options.seconds >= 90))
     this.botPowers = !!options && (options.botPowers ?? options.seconds >= 90)
-    if (options || workshop) for (const [x, z] of [[3, 22], [26, 22]]) this.narrow[cellAt(x, z)] = 1
+    if (options || workshop && casual !== 'asmr') for (const [x, z] of [[3, 22], [26, 22]]) this.narrow[cellAt(x, z)] = 1
     this.workers = crews.slice(0, bots + 1).map(({ x, z }, i) => worker(i + 1, x + .5, z + .5, this.powerRandom))
     if (workshop) {
       this.sandbox = new Sandbox(workshop, this.blocked, () => this.random())
       this.workers.splice(1)
+      if (!challenge) this.restoration = new Restoration(casual ?? 'sandbox')
       this.configureWorkshop(workshop)
+      if (casual === 'asmr') {
+        this.sandbox.clearStarter()
+        this.workers[0].aimZ = -1
+      }
     }
     this.rivals = options ? this.workers.slice(1).map(actor => new ClassicRival(actor.id, () => this.random(), this.difficulty, bots === 1)) : []
-    for (const [x, z] of potholes) this.damage[cellAt(x, z)] = 1
+    if (casual !== 'asmr') for (const [x, z] of potholes) this.damage[cellAt(x, z)] = 1
     if (options) for (const [x, z] of barricades) this.props[cellAt(x, z)] = 1
     for (const actor of this.sandbox ? [] : this.workers) {
       for (const cell of [actor.home, ...neighbors[actor.home]]) {
@@ -187,15 +205,19 @@ export class Simulation {
   get changedAt() { return this.territory.changedAt }
   get dirty() { return this.territory.dirty }
   get countdown() { return this.phase === 'countdown' ? Math.ceil(COUNTDOWN - this.ticks * STEP) : 0 }
-  get remaining() { return Math.max(0, (this.duration - (this.phase === 'countdown' ? 0 : this.ticks)) * STEP) }
+  get remaining() { return this.brainrot ? Math.max(0, BRAINROT_SECONDS - this.time) : Math.max(0, (this.duration - (this.phase === 'countdown' ? 0 : this.ticks)) * STEP) }
 
   configureWorkshop(options: SandboxOptions) {
     if (!this.sandbox) return
     this.sandbox.configure(options)
     const visitors = new Map(this.workers.slice(1).map(actor => [actor.id, actor]))
     this.workers.splice(1)
-    for (const [id, x, z, enabled] of [[2, 10.5, 12.5, options.rival], [3, 5.5, 20.5, options.locals],
-      [4, 24.5, 20.5, options.locals]] as const) {
+    const placements = this.brainrot
+      ? [[2, 12.4, 18.7, true], [3, 8.95, 15.5, true], [4, 8.15, 18.3, true],
+        [5, 7.6, 12.5, true], [6, 16.6, 19.8, true]] as const
+      : [[2, 10.5, 12.5, options.rival], [3, 5.5, 20.5, options.locals], [4, 24.5, 20.5, options.locals]] as const
+    if (this.casual === 'asmr') return
+    for (const [id, x, z, enabled] of placements) {
       if (!enabled) continue
       const spawn = this.sandbox.walkable(x, z, 0, BODY_RADIUS) ? [x, z] : [this.workers[0].x, this.workers[0].z]
       this.workers.push(visitors.get(id) ?? worker(id, spawn[0], spawn[1], this.powerRandom))
@@ -220,11 +242,27 @@ export class Simulation {
     this.time = ++this.ticks * STEP
     this.previousCounts.set(this.counts)
     this.territory.expirePressure(this.time)
-    if (this.sandbox && !this.challenge && command.worldEvent) this.world.start(this, command.worldEvent, this.workers[0])
     const player = this.workers[0]
+    if (this.sandbox && !this.challenge && !this.casual && command.worldEvent) this.world.start(this, command.worldEvent, player)
+    if (this.casual === 'asmr' && this.restoration) {
+      const action = command.restoration
+      if (action?.color && Object.hasOwn(groutColors, action.color)) this.restoration.color = action.color
+      if (action?.next) this.restoration.next()
+      if (action?.finish) {
+        this.finishRound()
+        return
+      }
+    }
+    this.brainrot?.direct(this, player)
     const beforeBreaks = this.sandbox?.broken ?? 0
-    this.updateWorker(player, command, PLAYER_SPEED)
+    const beforeOwnBreaks = this.sandbox?.ownBroken ?? 0
+    const speed = this.brainrot ? 6.25 : this.casual === 'asmr' ? 4.2 : PLAYER_SPEED
+    this.updateWorker(player, command, speed)
     player.destroyed += (this.sandbox?.broken ?? 0) - beforeBreaks
+    if ((this.sandbox?.ownBroken ?? 0) > beforeOwnBreaks) {
+      const smash = this.events.find(event => event.kind === 'smash' && event.team === 1)
+      if (smash) smash.other = 1
+    }
     if (command.interact && this.nearSecret) this.discover(this.nearSecret)
     for (let i = 1; i < this.workers.length; i++) {
       const actor = this.workers[i]
@@ -237,6 +275,8 @@ export class Simulation {
     }
     this.world.tick(this)
     this.sandbox?.step()
+    if (this.restoration && this.casual !== 'asmr') this.reactLocals()
+    this.brainrot?.observe(this)
     for (const actor of this.workers) {
       if (this.counts[actor.id] !== this.previousCounts[actor.id]) actor.reachedAt = this.ticks
       if (this.classic && !this.counts[actor.id] && !actor.respawnAt) this.knockOut(actor)
@@ -252,7 +292,7 @@ export class Simulation {
       this.leading = lead > 0
     }
     this.challenge?.update(this, command)
-    if (!this.challenge && this.classic && this.ticks >= this.duration) this.finishRound()
+    if (this.brainrot && this.remaining <= 0 || !this.challenge && this.classic && this.ticks >= this.duration) this.finishRound()
   }
 
   finishRound() {
@@ -263,6 +303,7 @@ export class Simulation {
       this.endPower(actor)
       this.territory.clearTrail(actor.path)
       actor.moving = actor.spraying = false
+      if (this.casual) actor.chaos.offer = []
     }
     this.emit('finish', this.workers[0])
   }
@@ -325,7 +366,7 @@ export class Simulation {
     if (command.ride === 'exit' && (actor.chaos.active?.id === 'loader' || actor.chaos.active?.id === 'buffalo')) this.endPower(actor)
     let requested = command.power
     let boarding: Simulation['parkedRide']
-    if (this.sandbox && !this.challenge && command.ride && command.ride !== 'exit') {
+    if (this.sandbox && !this.challenge && !this.casual && command.ride && command.ride !== 'exit') {
       const parked = this.parkedRide
       if (parked?.id === command.ride && Math.hypot(parked.x - actor.x, parked.z - actor.z) < 2.15) {
         if (this.fitsAt(actor, parked.x, parked.z, .48)) {
@@ -341,12 +382,12 @@ export class Simulation {
         }
       }
     }
-    if (requested !== undefined && (this.classic || this.sandbox)) {
+    if (requested !== undefined && this.casual !== 'asmr' && (this.classic || this.sandbox)) {
       const id = typeof requested === 'number' ? actor.chaos.offer[requested] : requested
       if (id && (id !== 'giant' || this.fits(actor, .69)) && ((id !== 'loader' && id !== 'buffalo') || boarding || this.fits(actor, .48))
         && (actor.id === 1 || !['wave', 'giant', 'loader', 'buffalo'].includes(id) || this.workers.filter(other =>
           other.chaos.active && ['wave', 'giant', 'loader', 'buffalo'].includes(other.chaos.active.id)).length < 3)
-        && actor.chaos.start(id, this.time, boarding?.x ?? actor.x, boarding?.z ?? actor.z, actor.aimX, actor.aimZ, !!this.sandbox)) {
+        && actor.chaos.start(id, this.time, boarding?.x ?? actor.x, boarding?.z ?? actor.z, actor.aimX, actor.aimZ, !!this.sandbox && !this.brainrot)) {
         actor.dashTime = 0
         if (boarding) {
           actor.x = boarding.x
@@ -367,7 +408,7 @@ export class Simulation {
     actor.prevY = actor.y
     actor.dash = Math.max(0, actor.dash - STEP)
     actor.dashTime = Math.max(0, actor.dashTime - STEP)
-    if (command.dash && !giant && !mounted && !flying && actor.dash === 0) {
+    if (command.dash && this.casual !== 'asmr' && !giant && !mounted && !flying && actor.dash === 0) {
       actor.dash = 1.45
       actor.dashTime = .18
       actor.dashHit = -1
@@ -432,6 +473,7 @@ export class Simulation {
       if (actor.y === surface && actor.prevY - actor.y > .04) this.emit('power-step', actor)
       if (actor.id !== 1) return
       if (sandbox.options.unlimited) actor.supply = tools[actor.tier].capacity
+      else if (this.brainrot && actor.supply < 20) actor.supply = 20
     }
 
     const atDepot = this.challenge?.id !== 'drop' && actor.y < .6 && depots.some(depot => Math.hypot(depot.x - actor.x, depot.z - actor.z) < 1.15)
@@ -453,6 +495,15 @@ export class Simulation {
     actor.sprayCooldown = Math.max(0, actor.sprayCooldown - STEP)
     if (sandbox) {
       const edit = command.workshop
+      if (this.casual === 'asmr') {
+        sandbox.target = undefined
+        actor.spraying = command.spray || !!edit?.use
+        if (actor.spraying && actor.sprayCooldown === 0) {
+          actor.sprayCooldown = .14
+          this.sprayExhibit(actor, edit?.target)
+        }
+        return
+      }
       actor.spraying = !!edit && edit.tool === 'grout' && command.spray && actor.supply >= 1
       if (!edit || this.challenge?.spec.tools && !this.challenge.spec.tools.includes(edit.tool)) return
       if (edit.undo) sandbox.undo(actor, this.workers, impact)
@@ -461,7 +512,8 @@ export class Simulation {
       if (edit.tool !== 'grout') {
         if (edit.use) sandbox.action(actor, this.workers, edit.tool, target, impact)
       } else if ((command.spray || edit.use) && actor.supply >= 1 && actor.sprayCooldown === 0) {
-        actor.sprayCooldown = power?.id === 'trowel' ? .11 : .18
+        actor.sprayCooldown = power?.id === 'trowel' ? .11 : this.brainrot ? .13 : .18
+        if (this.sprayExhibit(actor, edit.target)) return
         if (target.valid) this.world.spray(this, actor)
         if (target.valid) sandbox.action(actor, this.workers, edit.tool, target, impact)
         else this.spray(actor)
@@ -476,6 +528,27 @@ export class Simulation {
       this.nextEmpty = this.time + .65
       this.emit('empty', actor)
     }
+  }
+
+  canFitPlayer(radius: number) { return this.fits(this.workers[0], radius) }
+
+  private sprayExhibit(actor: Worker, point: { x: number; z: number } | undefined) {
+    const site = this.restoration?.spray(actor, this.time, point, (x, z) => {
+      if (!this.clearLine(actor.x, actor.z, x, z)) return false
+      const distance = Math.hypot(x - actor.x, z - actor.z)
+      for (let fraction = .32 / distance; fraction < .96; fraction += .25 / distance) {
+        const cell = cellAt(actor.x + (x - actor.x) * fraction, actor.z + (z - actor.z) * fraction)
+        const piece = this.sandbox?.pieces[cell]
+        if (piece?.kind === 'wall' && piece.strength > 0) return false
+      }
+      return true
+    })
+    if (!site) return false
+    const finished = site.finishedAt !== undefined
+    if (finished) actor.repairs++
+    this.events.push({ kind: finished ? 'transform' : 'grout-stroke', team: actor.id, x: site.x, z: site.z,
+      restoration: site.id, value: site.strokes.length, color: site.strokes.at(-1) })
+    return true
   }
 
   private spray(actor: Worker) {
@@ -998,6 +1071,34 @@ export class Simulation {
     return this.target < 0 ? idle : this.steer(bot, cellX(this.target), cellZ(this.target), true, 1.9)
   }
 
+  private reactLocals() {
+    if (this.time < this.nextReaction) return
+    const action = this.events.find(event => event.kind === 'transform' ||
+      event.kind === 'smash' || event.kind === 'world-action' || event.kind === 'shove' && event.world === 'stampede')
+    if (!action) return
+    const player = this.workers[0]
+    if (Math.hypot(player.x - action.x, player.z - action.z) > 6) return
+    let closest = 4.3
+    let observer: Worker | undefined
+    for (const local of this.workers.slice(1)) {
+      if (!Object.hasOwn(locals, local.id) || !this.brainrot && local.id < 3) continue
+      const distance = Math.hypot(local.x - action.x, local.z - action.z)
+      if (distance >= closest) continue
+      observer = local
+      closest = distance
+    }
+    if (!observer) return
+    const good = action.kind === 'transform' || action.kind === 'world-action'
+    observer.reaction = { good, until: this.time + 1.55 }
+    const dx = action.x - observer.x
+    const dz = action.z - observer.z
+    const length = Math.max(.01, Math.hypot(dx, dz))
+    observer.aimX = dx / length
+    observer.aimZ = dz / length
+    this.nextReaction = this.time + 5.2
+    this.events.push({ kind: 'reaction', team: 1, x: observer.x, z: observer.z, local: observer.id as LocalId, value: Number(good) })
+  }
+
   private updateWorkshopVisitor(actor: Worker) {
     const player = this.workers[0]
     if (this.sandbox?.options.rival && actor.id === 2) {
@@ -1011,6 +1112,13 @@ export class Simulation {
         player.dashTime = .12
         this.emit('shove', player)
       }
+      return
+    }
+    if (actor.reaction && actor.reaction.until > this.time ||
+      this.brainrot && Math.hypot(actor.x - player.x, actor.z - player.z) > 10) {
+      actor.prevX = actor.x
+      actor.prevZ = actor.z
+      actor.moving = false
       return
     }
     const turn = this.time * .62 + actor.id * 2

@@ -1,3 +1,5 @@
+import { groutColors } from '../core/restoration'
+import { RestorationView } from './restorationView'
 import { graphicsPresets, type GraphicsQuality } from './quality'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -187,6 +189,11 @@ class Character {
       this.arms[0].rotation.x = -.24 + Math.sin(time * 2.3) * .12
       this.upper.rotation.y = Math.sin(time * 2.3) * .06
     } else this.upper.rotation.y = 0
+    if (actor.reaction && actor.reaction.until > time) {
+      this.arms[0].rotation.x = actor.reaction.good ? -2.05 : -1.16
+      this.arms[1].rotation.x = actor.reaction.good ? -1.35 : -.82
+      this.head.rotation.z = actor.reaction.good ? .15 : -.21
+    }
     this.arms[1].scale.setScalar(1 + actor.tier * .035)
     this.tag.visible = role !== 'local' && role !== 'cosmetic'
   }
@@ -214,6 +221,7 @@ export class GameScene {
   private readonly powerViews = Array.from({ length: crews.length }, () => new PowerView(this.scene))
   private readonly workshop: WorkshopView
   private readonly world: WorldView
+  private readonly restoration: RestorationView
   private readonly dummy = new T.Object3D()
   private readonly ray = new T.Raycaster()
   private readonly ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
@@ -290,6 +298,7 @@ export class GameScene {
     this.ambiance = buildNeighborhood(this.scene)
     this.workshop = new WorkshopView(this.scene)
     this.world = new WorldView(this.scene)
+    this.restoration = new RestorationView(this.scene, label)
 
     this.tiles = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1),
       new T.MeshStandardMaterial({ roughness: .88 }), CELLS)
@@ -431,6 +440,10 @@ export class GameScene {
         ripple.age = 1
         ripple.mesh.visible = false
       }
+      const calm = game.casual === 'asmr'
+      ;(this.scene.background as T.Color).setHex(calm ? 0xa6beb1 : 0xa1b993)
+      ;(this.scene.fog as T.Fog).color.setHex(calm ? 0xa6beb1 : 0xa1b993)
+      this.sun.intensity = calm ? 1.72 : 2.25
       this.previous = game
     }
     const tilesChanged = reset || game.dirty.size > 0 || this.fading.size > 0
@@ -464,7 +477,7 @@ export class GameScene {
     }
     const free = view === 'free'
     const desiredSpan = (costume ? (this.aspect < .85 ? 8.7 : 7.4) : preview ? (this.aspect < .85 ? 7.1 : 6.1) : results ? (this.aspect < .85 ? 27 : 23)
-      : zoom * (free ? 22 : this.aspect < .85 ? 18 : 15.6) * (actor.radius > .4 ? 1.19 : 1)) - this.bump
+      : zoom * (free ? 22 : game.casual === 'asmr' ? (this.aspect < .85 ? 15 : 12.8) : this.aspect < .85 ? 18 : 15.6) * (actor.radius > .4 ? 1.19 : 1)) - this.bump
     this.bump = T.MathUtils.damp(this.bump, 0, 5, delta)
     const lead = mode === 'game' && !free && !this.motion && !actor.respawnAt ? .12 * 30 : 0
     const mounted = actor.chaos.active?.id === 'loader' || actor.chaos.active?.id === 'buffalo'
@@ -511,13 +524,14 @@ export class GameScene {
       if (i === 0) rig.dress(costume ? this.previewSkin! : this.cosmetic)
       rig.render(worker, alpha, worldDelta, results && !this.motion ? this.renderTime : visualTime, preview,
         !!worker && worker.shieldUntil > game.time, role, results && i === 0
-          ? (game.challenge ? game.challenge.result.status === 'cleared' : game.standings()[0]?.id === 1) ? 'win' : 'loss'
+          ? (game.casual || (game.challenge ? game.challenge.result.status === 'cleared' : game.standings()[0]?.id === 1)) ? 'win' : 'loss'
           : undefined)
     })
     const active = mode === 'game' && game.phase !== 'countdown'
-    this.updateAim(game, active && !game.sandbox && !actor.respawnAt)
+    this.updateAim(game, active && (!game.sandbox || !!game.casual) && !actor.respawnAt)
     const workshopChanged = this.workshop.render(game.sandbox, active, this.motion)
     this.world.render(game, this.motion)
+    this.restoration.render(game.restoration, this.renderTime, this.motion, actor.x, actor.z)
     this.updateParticles(game, active || results ? worldDelta : 0)
     this.ambiance(visualTime, graphicsPresets[this.quality].atmosphere)
     for (const [cell, bag] of this.bags) {
@@ -540,9 +554,9 @@ export class GameScene {
 
   onEvent(event: GameEvent) {
     if (event.kind === 'break' || event.kind === 'rebuild' || event.world === 'quake') this.renderer.shadowMap.needsUpdate = true
-    if (this.motion || ['empty', 'countdown', 'start', 'finish'].includes(event.kind)) return
+    if (this.motion || ['empty', 'countdown', 'start', 'finish', 'reaction'].includes(event.kind)) return
     const capture = event.kind === 'capture'
-    const repair = event.kind === 'repair' || event.kind === 'rebuild' || event.kind === 'restore'
+    const repair = event.kind === 'repair' || event.kind === 'rebuild' || event.kind === 'restore' || event.kind === 'transform'
     if (event.kind === 'repair') {
       const cell = cellAt(event.x, event.z)
       if (this.damaged.has(cell)) this.patching.set(cell, 0)
@@ -550,9 +564,9 @@ export class GameScene {
     const power = event.kind === 'power' || event.kind === 'power-step'
     if (this.shake && event.kind === 'world-impact' && event.world === 'quake') this.bump = .37
     if (this.shake && power && event.team === 1) this.bump = event.power === 'giant' ? .3 : .18
-    const count = power ? 12 : capture ? Math.min(40, 13 + (event.value ?? 0)) : event.kind === 'repair' ? 16
-      : event.kind === 'paint' ? 3 : event.kind === 'break' || event.kind === 'smash' ? 18 : 8
-    const tint = event.kind === 'repair' || event.kind === 'break' || event.kind === 'pickup' ? 0xffc46b : teams[event.team]
+    const count = power ? 12 : capture ? Math.min(40, 13 + (event.value ?? 0)) : event.kind === 'repair' || event.kind === 'transform' ? 16
+      : event.kind === 'paint' || event.kind === 'grout-stroke' ? 3 : event.kind === 'break' || event.kind === 'smash' ? 18 : 8
+    const tint = event.color ? groutColors[event.color].tint : event.kind === 'repair' || event.kind === 'break' || event.kind === 'pickup' ? 0xffc46b : teams[event.team]
     for (let i = 0; i < Math.ceil(count * graphicsPresets[this.quality].particles); i++) this.spawn(event.x, .15, event.z, tint)
     if (this.shake && event.team === 1 && (event.kind === 'smash' || event.kind === 'shove')) this.bump = .37
     if (capture || repair || event.kind === 'cut' || event.kind === 'upgrade') {
@@ -756,7 +770,7 @@ export class GameScene {
         const spray = (actor: Worker) => {
           if (!actor.spraying) return
           this.spawn(actor.x + actor.aimX * .56, actor.y + .91, actor.z + actor.aimZ * .56,
-            teams[actor.id], actor.aimX * 9, actor.aimZ * 9)
+            game.casual === 'asmr' ? groutColors[game.restoration!.color].tint : teams[actor.id], actor.aimX * 9, actor.aimZ * 9)
         }
         spray(player)
         for (let i = 0; i < Math.min(others, Math.ceil(3 * density)); i++) {

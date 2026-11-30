@@ -12,8 +12,43 @@ try {
       viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 720 },
       isMobile: mobile, hasTouch: mobile || kind === 'loader',
     })
+    const heap = await page.context().newCDPSession(page)
+    const memory = async () => {
+      await heap.send('HeapProfiler.collectGarbage')
+      return (await heap.send('Runtime.getHeapUsage')).usedSize
+    }
+    const pause = () => page.getByRole('button', { name: 'Pause', exact: true }).click()
+    const enter = name => page.getByRole('button', { name, exact: true }).click()
     await page.goto(baseURL)
-    if (kind === 'classic' || kind === 'classic-chaos') {
+    await page.getByRole('button', { name: 'Play Brainrot', exact: true }).waitFor()
+    const loading = await page.evaluate(() => ({
+      readyMs: Math.round(performance.now()),
+      encodedBytes: performance.getEntriesByType('resource').reduce((bytes, entry) => bytes + entry.encodedBodySize, 0),
+    }))
+    let heapBefore
+    let heapAfter
+    if (kind === 'switching') {
+      for (let i = 0; i < 9; i++) {
+        await enter(['Play Brainrot', 'Grout ASMR', 'Sandbox'][i % 3])
+        await page.waitForTimeout(500)
+        await pause()
+        await enter('Main menu')
+        if (i === 2) heapBefore = await memory()
+      }
+      heapAfter = await memory()
+    } else if (kind === 'brainrot') {
+      await enter('Play Brainrot')
+      await page.getByRole('region', { name: 'Chaos powers' }).getByRole('button').waitFor()
+      await page.keyboard.down('KeyF')
+      await page.getByText('50 pts', { exact: true }).waitFor()
+      await page.keyboard.up('KeyF')
+      await page.getByLabel('Active world event').waitFor()
+      await page.keyboard.press('Digit1')
+    } else if (kind === 'asmr') {
+      await enter('Grout ASMR')
+      await page.getByLabel('ASMR project progress').waitFor()
+      await page.keyboard.down('KeyF')
+    } else if (kind === 'classic' || kind === 'classic-chaos') {
       await page.getByText('Classic settings', { exact: true }).click()
       await page.getByLabel('Bots', { exact: true }).selectOption('15')
       await page.getByLabel('Difficulty', { exact: true }).selectOption('expert')
@@ -33,14 +68,14 @@ try {
         await page.getByRole('button', { name: 'Restart', exact: true }).click()
       }
       await page.getByLabel('Challenge progress').waitFor()
-    } else {
+    } else if (kind !== 'menu') {
       await page.getByRole('button', { name: 'Sandbox', exact: true }).click()
       await page.waitForTimeout(viewport === 'extended' ? 25_000 : 800)
-      if (kind === 'loader') {
+      if (kind === 'loader' || kind === 'sandbox-break') {
         await page.getByRole('button', { name: 'Wall', exact: true }).click()
         await page.keyboard.press('f')
         await page.getByTestId('workshop-built').getByText('1', { exact: true }).waitFor()
-        await page.getByRole('button', { name: 'Wreck', exact: true }).click()
+        await page.getByRole('button', { name: kind === 'loader' ? 'Grout' : 'Wreck', exact: true }).click()
       }
       const event = page.getByLabel('World event', { exact: true })
       const isEvent = await event.locator(`option[value="${kind}"]`).count()
@@ -51,20 +86,26 @@ try {
         await page.getByLabel('Active world event').locator('span').filter({ hasNotText: 'Incoming' }).waitFor()
         await page.getByText('World events & rides', { exact: true }).click()
       }
-      const activePower = power ?? (!isEvent && kind !== 'sandbox' ? kind : undefined)
+      const activePower = power ?? (!isEvent && !kind.startsWith('sandbox') ? kind : undefined)
       if (activePower) {
         await page.getByLabel('Sandbox power').selectOption(activePower)
         await page.getByRole('button', { name: 'Activate', exact: true }).click()
       }
     }
+    if (kind === 'sandbox-break') {
+      await page.keyboard.press('KeyF')
+      await page.waitForTimeout(190)
+    }
     let touch
     if (kind === 'loader') {
       const joystick = await page.getByLabel('Move and aim').boundingBox()
       touch = await page.context().newCDPSession(page)
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{
-        x: joystick.x + joystick.width / 2 + 12,
-        y: joystick.y + joystick.height / 2 - 38,
-      }] })
+      const center = { x: joystick.x + joystick.width / 2, y: joystick.y + joystick.height / 2 }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [center] })
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchMove', touchPoints: [{ x: center.x + 12, y: center.y - 39 }],
+      })
+      await page.keyboard.down('KeyF')
     }
     const result = await page.evaluate(({ moving, interval, heading }) => {
       const context = document.createElement('canvas').getContext('webgl2')
@@ -74,6 +115,7 @@ try {
       const broken = document.querySelector('[data-testid=workshop-broken]')
       const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code }))
       if (moving) key('keydown', heading)
+      if (heading === 'KeyF') { key('keydown', 'KeyF'); key('keyup', 'KeyF') }
       return new Promise(resolve => {
         const frames = []
         let start, last, peakPowers = 0
@@ -86,14 +128,16 @@ try {
           if (moving) key('keyup', heading)
           frames.sort((a, b) => a - b)
           resolve({ gpu, peakPowers, broken: Number(broken?.textContent ?? 0), fps: +(frames.length * 1000 / (now - start)).toFixed(1),
-            p95Ms: +frames[Math.floor((frames.length - 1) * .95)].toFixed(1), frames: frames.length })
+            p95Ms: +frames[Math.floor((frames.length - 1) * .95)].toFixed(1),
+            maxMs: +frames.at(-1).toFixed(1), over50Ms: frames.filter(ms => ms > 50).length, frames: frames.length })
         }
         requestAnimationFrame(measure)
       })
     }, { interval: kind === 'wave' || power === 'wave' ? 2100 : 5000,
-      moving: ['classic', 'classic-chaos', 'giant', 'challenge'].includes(kind) && !mobile, heading: kind === 'loader' ? 'KeyW' : 'KeyD' })
+      moving: ['classic', 'classic-chaos', 'giant', 'challenge'].includes(kind) && !mobile, heading: kind === 'sandbox-break' ? 'KeyF' : 'KeyD' })
     if (touch) await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    console.log(JSON.stringify({ scenario, browser: browser.version(), ...result }))
+    if (kind === 'asmr' || kind === 'loader') await page.keyboard.up('KeyF')
+    console.log(JSON.stringify({ scenario, browser: browser.version(), ...loading, heapBefore, heapAfter, ...result }))
     await page.close()
   }
 } finally {

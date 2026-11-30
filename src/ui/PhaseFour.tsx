@@ -10,14 +10,14 @@ import type { Score, Session } from '../game/session'
 
 export type Hub = 'challenges' | 'daily' | 'cosmetics' | 'stats' | 'settings'
 export interface Presentation extends AudioMix {
-  reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean
+  reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean; aura: boolean
 }
 const channels = [
   ['volume', 'Master volume'], ['music', 'Music'], ['effects', 'Effects'], ['dialogue', 'Dialogue'], ['ambient', 'Ambient'],
 ] as const
 const presentKey = 'grout.presentation'
 export function loadPresentation(): Presentation {
-  const defaults: Presentation = { graphics: 'auto', coaching: true, ...audioDefaults, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true }
+  const defaults: Presentation = { graphics: 'auto', coaching: true, aura: true, ...audioDefaults, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true }
   try {
     const saved = JSON.parse(localStorage.getItem(presentKey) ?? 'null')
     if (!saved) return defaults
@@ -26,7 +26,7 @@ export function loadPresentation(): Presentation {
       const value = saved[key]
       if (typeof value === 'number' && Number.isFinite(value)) mix[key] = Math.max(0, Math.min(1, value))
     }
-    return { ...mix, graphics: graphicsQuality(saved.graphics), coaching: saved.coaching !== false, reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced,
+    return { ...mix, graphics: graphicsQuality(saved.graphics), coaching: saved.coaching !== false, aura: saved.aura !== false, reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced,
       shake: typeof saved.shake === 'boolean' ? saved.shake : defaults.shake }
   } catch {
     return defaults
@@ -47,6 +47,7 @@ export function PresentationControls({ value, update }: { value: Presentation; u
       onChange={event => update({ ...value, [key]: Number(event.target.value) })} /></label>)}
     <label><input type="checkbox" checked={value.reduced} onChange={event => update({ ...value, reduced: event.target.checked })} /> Reduced motion</label>
     <label><input type="checkbox" checked={value.coaching} onChange={event => update({ ...value, coaching: event.target.checked })} /> Classic play tips</label>
+    <label><input type="checkbox" checked={value.aura} onChange={event => update({ ...value, aura: event.target.checked })} /> Aura captions</label>
     <label><input type="checkbox" checked={value.shake} onChange={event => update({ ...value, shake: event.target.checked })} /> Screen shake</label>
   </fieldset>
 }
@@ -132,7 +133,7 @@ export function HubPanel({ hub, profile, session, back, start, setProfile, clear
             ['Challenges cleared', profile.stats.completed], ['Fastest clear', profile.stats.fastest ? `${profile.stats.fastest.toFixed(1)}s` : '—'],
             ['Best survival', `${Math.floor(profile.stats.survival)}s`], ['Favorite power', profile.powers[favorite] ? powers[favorite].name : '—'],
             ['Powers activated', Object.values(profile.powers).reduce((sum, used) => sum + used, 0)],
-            ['Highest combo', `×${profile.stats.combo}`], ['Biggest comeback', `${profile.stats.comeback} tiles`]].map(([label, val]) =>
+            ['Brainrot best', profile.casual.brainrot], ['Most projects restored', profile.casual.asmr], ['Highest combo', `×${profile.stats.combo}`], ['Biggest comeback', `${profile.stats.comeback} tiles`]].map(([label, val]) =>
             <div key={label}><dt>{label}</dt><dd>{val}</dd></div>)}
         </dl>
       </div>
@@ -195,11 +196,17 @@ export function ShareResults({ score, name }: { score: Score; name: string }) {
     setStatus('')
     try {
       const file = await resultImage({
-        name, mode: challenge ? `${challenge.day ? 'Daily · ' : ''}${challenges[challenge.id].name}` : 'Classic',
-        score: challenge?.score ?? player?.cells ?? 0, rank: challenge && challenge.id !== 'rivals' ? undefined : player?.rank,
+        name, mode: score.casual === 'brainrot' ? 'Brainrot' : score.casual === 'asmr' ? 'Grout ASMR' : challenge ? `${challenge.day ? 'Daily · ' : ''}${challenges[challenge.id].name}` : 'Classic',
+        score: score.brainrot?.points ?? challenge?.score ?? player?.cells ?? 0, rank: challenge && challenge.id !== 'rivals' ? undefined : player?.rank,
         territory: player?.percent, combo: score.bestCombo, repairs: score.repairs, destroyed: score.destroyed ?? 0,
         powers: (score.powersUsed ?? []).map(id => powers[id].name), record: score.record,
-        caption: challenge?.status === 'failed' ? 'Engineering Failed Successfully' : resultTitle(score),
+        metrics: score.casual === 'asmr' ? [['PROJECTS RESTORED', String(score.restoration?.complete ?? 0)],
+          ['GROUT STROKES', String(score.restoration?.strokes ?? 0)]] : score.brainrot
+          ? [['CHAOS POINTS', String(score.brainrot.points)], ['ACTION TYPES', String(score.brainrot.variety)],
+            ['PROJECTS RESTORED', String(score.restoration?.complete ?? 0)], ['STRUCTURES BROKEN', String(score.destroyed ?? 0)]]
+          : undefined,
+        caption: score.casual === 'asmr' ? 'Sukoon restored.' : score.casual === 'brainrot' ? 'Ghar banane aaya tha…'
+          : challenge?.status === 'failed' ? 'Engineering Failed Successfully' : resultTitle(score),
       }, portrait)
       if (native && navigator.canShare?.({ files: [file] })) {
         try { await navigator.share({ files: [file], title: 'GROUT.IO' }); return } catch (error) {

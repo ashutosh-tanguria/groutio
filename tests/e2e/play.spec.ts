@@ -39,7 +39,7 @@ test('desktop can paint, pause, resume, mute and reset', async ({ page }, info) 
   await expect(page.getByTestId('supply')).toHaveText('100/100')
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await dialog.getByRole('button', { name: 'Main menu' }).click()
-  await expect(page.getByRole('button', { name: 'Play Classic' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Play Brainrot' })).toBeFocused()
   expect(errors).toEqual([])
 })
 

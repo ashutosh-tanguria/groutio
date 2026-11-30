@@ -21,6 +21,7 @@ export type Highlight = GameEvent & {
   spotlight: string
   concurrent: PowerId[]
   challenge?: ChallengeId
+  mode?: Simulation['casual']
 }
 
 export function highlight(game: Simulation, event: GameEvent): Highlight | undefined {
@@ -45,10 +46,12 @@ export function highlight(game: Simulation, event: GameEvent): Highlight | undef
       if (game.classic && !game.challenge && first?.id === 1 && second && first.cells - second.cells <= 3) spotlight = 'close-victory'
       break
     }
+    case 'transform': spotlight = 'object-transformation'; break
+    case 'reaction': spotlight = 'npc-reaction'; break
     case 'smash': case 'break': case 'secret': case 'empty': break
     default: return
   }
-  return { ...event, world, seconds: game.time, spotlight, concurrent, challenge: game.challenge?.id }
+  return { ...event, world, seconds: game.time, spotlight, concurrent, challenge: game.challenge?.id, mode: game.casual }
 }
 
 export const coachSteps = [
@@ -64,4 +67,14 @@ export function progressCoach(game: Simulation, step: number) {
   const did = (kind: GameEvent['kind']) => game.events.some(event => event.team === 1 && event.kind === kind)
   const complete = [actor.moving, did('repair'), did('capture'), did('refill') || did('pickup'), did('power')][step]
   return complete ? step + 1 : step
+}
+
+export function auraCaption(game: Simulation, event: GameEvent) {
+  if (event.kind === 'transform') return 'CERTIFIED MISTRI'
+  if (event.kind === 'shove' && event.world === 'stampede' && event.value) return '−9999 AURA'
+  if (event.kind === 'world-action' && event.world === 'baraat' && game.workers[0].chaos.active?.id === 'loader') return 'UNINVITED LEGEND'
+  if (event.kind === 'capture' && (event.value ?? 0) >= 18) return '+1000 AURA'
+  if (event.kind === 'empty' && game.workers[0].path.length) return 'BRO IS FINISHED'
+  if (event.kind === 'smash' && event.other === 1) return 'GENERATIONAL FUMBLE'
+  return ''
 }

@@ -11,3 +11,6 @@
 - Phase 4C wardrobe accessories, challenge markers and result-card artwork are original procedural assets in `src/game/render/scene.ts`, `src/game/render/worldView.ts` and `src/game/resultCard.ts`. They reuse the original mistri model and require no additional assets to regenerate.
 
 - Phase 5A consolidates original mistri and rickshaw meshes by material within each rig pivot. The named pupil, limb, head and upper-body groups support procedural poses in `src/game/render/scene.ts`. There are no baked animation clips. District signs, market, wires and flags are original procedural work in `src/game/render/neighborhood.ts`.
+
+- Phase 5 adds the original helmet favicon, inline power symbols, title treatment and result-card graphics. Art sources are `public/favicon.svg`, `src/ui/ChaosHud.tsx`, `src/ui/style.css` and `src/game/resultCard.ts`.
+- Twelve restoration models are original procedural geometry in `src/game/render/restorationView.ts`. Effects, music and ambience in `src/game/audio.ts` use synthesized oscillator envelopes and original note sequences.

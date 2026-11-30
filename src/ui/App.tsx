@@ -1,3 +1,4 @@
+import { CasualClock, CasualResults, RestorationHud } from './CasualHud'
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Session, type GameOptions, type Mode, type Score } from '../game/session'
 import { DEFAULT_CLASSIC, RIVAL_COUNTS, ROUND_LENGTHS, tools, type ClassicOptions } from '../game/core/classic'
@@ -31,7 +32,7 @@ const initial: Score = {
   exposed: false, respawn: 0, shield: false, xp: 0, tier: 0, combo: 0, captured: 0, cuts: 0, bestCombo: 0,
 }
 
-function TouchControls({ session, dash, workshop, rocket }: { session: Session; dash: number; workshop?: SandboxTool; rocket: boolean }) {
+function TouchControls({ session, dash, workshop, rocket, calm }: { session: Session; dash: number; workshop?: SandboxTool; rocket: boolean; calm: boolean }) {
   const stick = useRef<number | null>(null)
   const spray = useRef<number | null>(null)
   const [thumb, setThumb] = useState({ x: 0, y: 0 })
@@ -68,7 +69,7 @@ function TouchControls({ session, dash, workshop, rocket }: { session: Session; 
       <span className="touch-label">MOVE / AIM</span>
     </div>
     <div className="touch-actions">
-      <button className="touch-dash" aria-label={rocket ? 'Hold to climb' : 'Dash'} disabled={!rocket && dash > 0}
+      {!calm && <button className="touch-dash" aria-label={rocket ? 'Hold to climb' : 'Dash'} disabled={!rocket && dash > 0}
         onPointerDown={event => {
           if (rocket) {
             event.currentTarget.setPointerCapture(event.pointerId)
@@ -76,7 +77,7 @@ function TouchControls({ session, dash, workshop, rocket }: { session: Session; 
           } else session.controls.requestDash()
         }}
         onLostPointerCapture={() => { session.controls.touchLift = false }}
-        onClick={event => { if (!rocket && event.detail === 0) session.controls.requestDash() }}><Icon name="bolt" /></button>
+        onClick={event => { if (!rocket && event.detail === 0) session.controls.requestDash() }}><Icon name="bolt" /></button>}
       <button className="touch-spray" aria-label={workshop && workshop !== 'grout' ? 'Use workshop tool' : 'Hold to spray'}
         onPointerDown={event => {
           if (spray.current !== null) return
@@ -98,6 +99,7 @@ export function App() {
   const resultDialog = useRef<HTMLDialogElement>(null)
   const session = useRef<Session | null>(null)
   const notification = useRef(0)
+  const auraTimer = useRef(0)
   const focusAfterAction = useRef(false)
   const playButton = useRef<HTMLButtonElement>(null)
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -109,6 +111,8 @@ export function App() {
   const [confirmReset, setConfirmReset] = useState(false)
   const [score, setScore] = useState(initial)
   const [notice, setNotice] = useState('')
+  const [aura, setAura] = useState('')
+  const [showProject, setShowProject] = useState(true)
   const [muted, setMuted] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [hub, setHub] = useState<Hub>()
@@ -151,7 +155,11 @@ export function App() {
       }, id => {
         const next = discover(profileRef.current, id)
         if (next !== profileRef.current) updateProfile(next)
-      }, () => changeSettings({ ...presentationRef.current, coaching: false }))
+      }, () => changeSettings({ ...presentationRef.current, coaching: false }), line => {
+        window.clearTimeout(auraTimer.current)
+        setAura(line)
+        auraTimer.current = window.setTimeout(() => setAura(''), 1650)
+      })
       session.current = current
       const created = current
       created.load().then(() => {
@@ -165,6 +173,7 @@ export function App() {
     return () => {
       active = false
       window.clearTimeout(notification.current)
+      window.clearTimeout(auraTimer.current)
       current?.dispose()
       if (session.current === current) session.current = null
     }
@@ -179,7 +188,11 @@ export function App() {
     session.current?.activate(next, reset, config)
     if (next !== 'paused') focusAfterAction.current = true
     setMode(next)
-    if (reset || next === 'menu') setNotice('')
+    if (reset || next === 'menu') {
+      setNotice('')
+      setAura('')
+      setShowProject(true)
+    }
     if (reset) setHub(undefined)
     setConfirmReset(false)
     if (config !== undefined) {
@@ -236,13 +249,15 @@ export function App() {
   }
 
   const workshop = score.workshop
+  const casual = score.casual
   const challenge = score.challenge
   const challengeTools = challenge ? challengeSpec(challenge.id).tools : undefined
+  const editTools = casual ? undefined : workshop
   const classic = score.phase !== 'practice' && !workshop
   const tool = tools[score.tier]
   const nextTool = tools[score.tier + 1]
   const progress = nextTool ? (score.xp - tool.xp) / (nextTool.xp - tool.xp) : 1
-  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`} onClickCapture={event => {
+  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${casual ? ' ' + casual : ''}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`} onClickCapture={event => {
     if (mode === 'menu' && event.target instanceof Element && event.target.closest('button, summary')) {
       session.current?.audio.unlock()
       session.current?.audio.play('ui')
@@ -263,9 +278,13 @@ export function App() {
           <h1>GROUT<span>.IO</span></h1>
           <div className="tagline">Grout Bhar Denge!</div>
 
-          <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => change('game', true, options)}>
-            {load === 'ready' ? 'Play Classic' : 'Loading the arena'} <Icon name="arrow" />
+          <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => change('game', true, { casual: 'brainrot' })}>
+            {load === 'ready' ? 'Play Brainrot' : 'Loading the arena'} <Icon name="arrow" />
           </button>
+          <div className="side-modes primary-modes">
+            <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, options)}>Play Classic</button>
+            <button className="quiet-button asmr-entry" disabled={load !== 'ready'} onClick={() => change('game', true, { casual: 'asmr' })}>Grout ASMR</button>
+          </div>
           <details className="match-config"><summary>Classic settings</summary><div className="round-options">
             <label>Round <select aria-label="Round" value={options.seconds} onChange={event => setOptions({ ...options, seconds: Number(event.target.value) })}>
               {ROUND_LENGTHS.map(seconds => <option key={seconds} value={seconds}>{seconds < 60 ? `${seconds}s` : seconds === 90 ? '90s' : `${seconds / 60} min`}</option>)}
@@ -295,7 +314,7 @@ export function App() {
     </> : mode !== 'results' && <>
       <header className="hud">
         <div className="hud-brand">GROUT<span>.IO</span><small>GROUT NAGAR</small></div>
-        {challenge ? <ChallengeHud result={challenge} finish={() => session.current?.controls.requestFinish()} /> : classic ? <MatchTimer score={score} /> : !workshop && <div className="scoreboard" aria-label="Territory scoreboard">
+        {casual === 'brainrot' ? <CasualClock score={score} /> : casual === 'asmr' ? null : challenge ? <ChallengeHud result={challenge} finish={() => session.current?.controls.requestFinish()} /> : classic ? <MatchTimer score={score} /> : !workshop && <div className="scoreboard" aria-label="Territory scoreboard">
           <Entrants entries={[...score.standings].sort((a, b) => a.id - b.id)} />
         </div>}
         <div className="hud-actions">
@@ -304,12 +323,18 @@ export function App() {
         </div>
         {classic && !challenge && <MatchLadder entries={score.standings} />}
       </header>
-      {workshop && <WorkshopHud score={workshop} allowed={challengeTools} tool={workshopTool} view={workshopView}
+      {editTools && <WorkshopHud score={editTools} allowed={challengeTools} tool={workshopTool} view={workshopView}
         onTool={value => { if (session.current) session.current.workshopTool = value; setWorkshopTool(value); host.current?.focus() }}
         onView={value => { if (session.current) session.current.workshopView = value; setWorkshopView(value) }}
         rotate={() => { session.current?.controls.rotateWorkshop(); host.current?.focus() }}
         undo={() => { session.current?.controls.undoWorkshop(); host.current?.focus() }} />}
-      <div className="bottom-hud">
+      {mode === 'game' && casual === 'brainrot' && score.remaining > 85 && <div className="casual-tip">
+        <span className="desktop-input">WASD to move · Hold F or click to spray · Space to dash</span>
+        <span className="touch-input">Move with the stick · Hold Spray to fix things</span>
+      </div>}
+      {mode === 'game' && casual === 'asmr' && session.current && score.restoration &&
+        <RestorationHud score={score} session={session.current} show={showProject} toggle={() => setShowProject(!showProject)} />}
+      {!casual && <div className="bottom-hud">
         <div className="supply-panel">
           <div className="supply-top"><span><Icon name="spray" /> GROUT SUPPLY</span><strong data-testid="supply">{workshop?.unlimited ? '∞' : <>{Math.floor(score.supply)}<small>/{tool.capacity}</small></>}</strong></div>
           <div className={'supply-meter' + (score.supply < 25 ? ' low' : '')} role="meter" aria-label="Grout supply"
@@ -324,7 +349,7 @@ export function App() {
         <div className="control-strip"><span><kbd>WASD</kbd> {workshop && workshopView === 'free' ? 'Pan' : 'Move'}</span>
           <span><kbd>F</kbd> / Click {workshop ? 'Use tool' : 'Spray'}</span><span className={score.dash > 0 ? 'cooling' : ''}><kbd>Space</kbd> Dash</span>
           {workshop && <span><kbd>R</kbd> Rotate <kbd>Z</kbd> Undo</span>}</div>
-      </div>
+      </div>}
       {mode === 'game' && classic && <>
         {score.countdown > 0 ? <div className="round-signal" role="status">
           <small>ROUND STARTS IN</small><strong key={score.countdown}>{score.countdown}</strong>
@@ -340,13 +365,14 @@ export function App() {
       {mode === 'game' && session.current && <WorldHud score={score} session={session.current} />}
       {mode === 'game' && score.secret && <button className="secret-action quiet-button"
         onClick={() => session.current?.controls.requestInteract()}><kbd>E</kbd> Inspect {secrets[score.secret].name}</button>}
-      {mode === 'game' && score.chaos && !score.countdown && score.chaos.allowed?.length !== 0 && <ChaosHud chaos={score.chaos} sandbox={!!workshop}
+      {mode === 'game' && score.chaos && !score.countdown && score.chaos.allowed?.length !== 0 && <ChaosHud chaos={score.chaos} sandbox={!!editTools}
         activate={power => { session.current?.controls.requestPower(power); host.current?.focus() }} />}
       <div role="status" className="toast">{notice}</div>
+      {mode === 'game' && aura && presentation.aura && <div className="aura-caption" aria-live="polite">{aura}</div>}
       {mode === 'game' && score.coach && <aside className="coach-tip" aria-label="Play tip">
         <span>{score.coach}</span><button onClick={() => session.current?.skipCoach()} aria-label="Skip play tips">×</button>
       </aside>}
-      {mode === 'game' && session.current && <TouchControls session={session.current} rocket={score.chaos?.active === 'rocket'} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
+      {mode === 'game' && session.current && <TouchControls session={session.current} calm={casual === 'asmr'} rocket={score.chaos?.active === 'rocket'} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
     </>}
     <dialog ref={dialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="pause-title">
       {mode === 'paused' && <>
@@ -357,12 +383,19 @@ export function App() {
           <input type="range" min=".8" max="1.3" step=".01" value={1 / zoom} onChange={event => changeZoom(1 / Number(event.target.value))} />
         </label>
         <PresentationControls value={presentation} update={changeSettings} />
-        {workshop && !challenge && <WorkshopSettings options={workshopOptions} change={value => {
+        {casual === 'asmr' && <label className="zoom-control">Camera view
+          <select value={workshopView} onChange={event => {
+            const view = event.target.value as CameraView
+            setWorkshopView(view)
+            if (session.current) session.current.workshopView = view
+          }}><option value="isometric">Isometric</option><option value="third-person">Third-person</option></select>
+        </label>}
+        {editTools && !challenge && <WorkshopSettings options={workshopOptions} change={value => {
           setWorkshopOptions(value)
           session.current?.configureWorkshop(value)
         }} />}
         <div className="pause-options">
-          {workshop && !challenge ? <button onClick={() => confirmReset ? change('game', true) : setConfirmReset(true)}>
+          {editTools && !challenge ? <button onClick={() => confirmReset ? change('game', true) : setConfirmReset(true)}>
             {confirmReset ? 'Confirm reset' : 'Reset world'}</button> : <button onClick={() => change('game', true)}>Restart</button>}
           <button onClick={() => change('menu', true)}>Main menu</button>
           <button aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
@@ -370,7 +403,8 @@ export function App() {
       </>}
     </dialog>
     <dialog ref={resultDialog} className="result-menu" onCancel={event => event.preventDefault()} aria-labelledby="result-title">
-      {mode === 'results' && (challenge
+      {mode === 'results' && (casual ? <CasualResults score={score} name={profile.name}
+        replay={() => change('game', true)} menu={() => change('menu', true)} /> : challenge
         ? <ChallengeResults score={score} name={profile.name} retry={() => change('game', true)} menu={() => change('menu', true)} />
         : <MatchResults score={score} name={profile.name} replay={() => change('game', true)} menu={() => change('menu', true)} />)}
     </dialog>

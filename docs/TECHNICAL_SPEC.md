@@ -21,6 +21,12 @@ Rivals stagger seeded decisions on the simulation clock and reuse typed-array qu
 
 `ChallengeRun` attaches rules to the same simulation. Custom terrain for 99% Grouted is accounted for in the claimable denominator. Workshop challenges permit configured tools and prohibit manual event or ride spawning. Fixed-time metrics and result transitions use simulation time. Daily keys and deterministic 32-bit FNV-1a seeds use `rulesVersion:YYYY-MM-DD` in UTC. A daily retry retains the daily options from the original run, even across midnight. Increment `dailyVersion` if deterministic rules change incompatibly.
 
+## Phase 5 casual simulation and presentation
+
+Brainrot and ASMR are Sandbox configurations on the existing fixed clock. Brainrot bounds world encounters, scoring categories and local reactions. ASMR uses curated restoration layouts and keeps its clock untimed. Restoration targets use aim, distance, line of sight and real per-site strokes. They share the original input commands and renderer. The renderer caches one visual per exhibit type across mode switches. Brainrot scores and ASMR project totals use optional v2 profile fields.
+
+Automatic graphics tunes pixel ratio from frame intervals. Fixed graphics presets control resolution, cached shadow maps, effects and decorative ambience. An AudioContext creates at most 16 simultaneous voices and mixes five channels. Interaction hooks use bounded metadata for future highlights, including mode, encounter, power combinations and source objects.
+
 ## Persistence and privacy
 `grout.profile` schema v2 safely migrates v1 points, validates fields, restores usable defaults on corruption and limits daily history to 30 records. `grout.presentation` stores volume, motion and shake independently. A match/challenge result flushes once per session run. Exiting or restarting records actual accumulated actions without recording an incomplete match as a finish. Discoveries save immediately. Cards are locally rendered PNGs with file sharing where supported and direct downloads as a fallback. The most recent 64 notable gameplay events are available to future highlight recording. No compulsory login, analytics or ads in MVP. PWA HTTPS or localhost: manifest/icons/start URL, versioned service worker, precache required core assets, navigation fallback and update behavior. Test offline after first successful cache and distinguish unavailable features. Avoid caching secrets or unbounded recordings. Hosting static (Cloudflare Pages or equivalent); base path and cache invalidation documented.
 

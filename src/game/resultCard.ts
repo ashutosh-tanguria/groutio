@@ -10,6 +10,7 @@ export interface ResultCard {
   powers: string[]
   record?: string
   caption: string
+  metrics?: [string, string][]
 }
 
 export function drawResultCard(canvas: HTMLCanvasElement, card: ResultCard, portrait: boolean) {
@@ -40,7 +41,7 @@ export function drawResultCard(canvas: HTMLCanvasElement, card: ResultCard, port
   text('GROUT BHAR DENGE!', 96, 216, 25, '#fff0d5')
   text(card.mode.toUpperCase(), 86, 319, 32, teal, 850)
   text(card.name, 84, 406, 65, ink, 950)
-  const data = [
+  const data = card.metrics ?? [
     ['SCORE', card.score.toLocaleString('en-IN')],
     ...(card.territory === undefined ? [] : [['TURF', `${card.territory.toFixed(2)}%`]]),
     ...(card.rank === undefined ? [] : [['RANK', `#${card.rank}`]]),

@@ -1,6 +1,6 @@
 # Development checkpoints
 
-Updated 30 November 2026.
+Updated 1 December 2026.
 
 | Phase | Status | Evidence |
 |---|---|---|
@@ -12,7 +12,11 @@ Updated 30 November 2026.
 | 4A Chaos and signature powers | Verified in Chromium | Chaos meter, Groutzilla, Grout Tsunami and JCB Rampage. |
 | 4B Powers and events | Verified in Chromium | Twelve powers, ten world events, bot counterplay and Sandbox interactions. |
 | 4C Challenges and progression | Browser-verified flows | Twelve challenges, daily rotation, local career, wardrobe and result cards. See the Phase 4 matrix for remaining checks. |
-| 5–7 Polish, mobile and launch | Planned | Game feel, mobile performance and PWA, share cards and optional recording. |
+| 5A World and graphics | Chromium verified | District art, updated original assets and graphics presets. |
+| 5B Presentation | Chromium verified | Live title scene, compact controls, wardrobe and results. |
+| 5C Game feel | Chromium verified | Camera, spray, sound mix, Classic tips and highlight metadata. |
+| 5D Casual modes | Chromium verified | Brainrot, ASMR, transformations and separate local scores. |
+| 6–7 Mobile and launch | Planned | Physical-device checks, PWA, native sharing and optional recording. |
 
 ## Classic rules and implementation
 
@@ -120,3 +124,9 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - Original synthesized music, effects and ambience use five mix controls. Hinglish subtitles use priority and repetition gates with synthesized cues. Classic tips advance on actions and can be skipped or re-enabled. The 64-event highlight buffer records encounter and power context.
 - `npm test` passed 94 tests. Typecheck, build and all 13 Chromium scenarios passed. Seeded input traces now clear 10 of 12 challenges, including Protect the Chai, One Minute Madness and Infinite Survival. Mistri vs 15 and Zero Damage have failure/rules coverage and still need successful completion evidence. Classic competitive rules and AI difficulty parameters were retained.
 - Human playability, physical devices and listening tests across audio hardware remain open. Next checkpoint ships Brainrot, ASMR and interactive restoration projects.
+
+## Phase 5D Brainrot and Grout ASMR
+
+- Quick Play starts a seeded 90-second Brainrot session. The director limits concurrent encounters, offers powers, and scores actual play with variety bonuses and per-category caps. ASMR has six untimed projects, four grout colors, camera and audio controls, optional progress, instant restart and PNG export. Nine absurd props appear across Brainrot, Sandbox and ASMR. Nearby visitors and optional Aura captions react to real actions.
+- Typecheck, production build, byte-identical GLB generation, 101 unit tests and 16 Chromium scenarios passed. All twelve challenges now have successful deterministic traces. Browser evidence covers Brainrot scoring and replay, touch restoration and rotation, saved modes, result downloads and the real-time Sandbox soundtrack fix.
+- [Phase 5 evidence and limitations](PHASE_5.md) records measurements and visual captures. Independent human playtests, physical-device checks and the native share sheet remain open. Start Phase 6 on the local `Ship Brainrot and Grout ASMR` commit with installable PWA/offline behavior and physical-device QA.

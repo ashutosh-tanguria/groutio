@@ -1,6 +1,9 @@
 import type { GameEvent } from './core/simulation'
 
 const cues = {
+  'grout-stroke': [[570, 505, .12, .044]],
+  transform: [[498, 658, .21, .075], [659, 986, .37, .06, .1]],
+  reaction: [[349, 438, .13, .065], [440, 372, .15, .047, .12]],
   ui: [[390, 530, .075, .07]],
   spray: [[155, 81, .14, .028]],
   dialogue: [[255, 315, .08, .035], [218, 260, .10, .028, .08]],
@@ -115,8 +118,10 @@ export class GameAudio {
       const index = this.beat++ % notes.length
       const pitch = notes[index]
       this.nextBeat = now + beat
-      if (pitch) this.note(pitch, pitch, beat * (soundtrack === 'asmr' ? 2.5 : 1.2), .085 * this.mix.music, now)
-      if (index % 4 === 0) this.note(pitch / 2, pitch / 2, beat * 1.5, .058 * this.mix.music, now)
+      if (pitch) {
+        this.note(pitch, pitch, beat * (soundtrack === 'asmr' ? 2.5 : 1.2), .085 * this.mix.music, now)
+        if (index % 4 === 0) this.note(pitch / 2, pitch / 2, beat * 1.5, .058 * this.mix.music, now)
+      }
     }
     if (this.mix.ambient && now >= this.nextAmbient) {
       this.nextAmbient = now + (soundtrack === 'asmr' ? 3.9 : 5.3)

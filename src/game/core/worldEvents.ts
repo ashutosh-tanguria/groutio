@@ -228,6 +228,10 @@ export class WorldDirector {
       if (member.kind === 'buffalo' || e.id === 'baraat') {
         member.x += (member.kind === 'buffalo' ? 1.98 : 1.28) * STEP
         if (member.x > 27.2) { member.x = 27.2; member.downUntil = e.ends }
+        if (member.kind === 'buffalo' && game.brainrot && member.downUntil <= game.time) {
+          game.sandbox?.contact(member.x, member.z, 1, 0, true, (kind, x, z) =>
+            game.events.push({ kind, world: 'stampede', x, z, team: 0 }), member.radius)
+        }
         if (member.kind === 'buffalo') for (const actor of game.workers) {
           if (actor.y < .55 && Math.hypot(actor.x - member.x, actor.z - member.z) < .88) game.worldHit(actor, member.x, member.z, 12)
         }
@@ -264,7 +268,7 @@ export class WorldDirector {
     for (const [dx, dz] of [[3, 0], [0, -3], [-3, 0], [0, 3]]) {
       const x = actor.x + dx
       const z = actor.z + dz
-      if (game.walkable(x, z, .55)) return { x, z }
+      if (game.walkable(x, z, .55) && (!game.brainrot || game.sandbox?.walkable(x, z, 0, .55))) return { x, z }
     }
     return frameSites[0]
   }
@@ -276,7 +280,8 @@ export class WorldDirector {
     if (e.id === 'golden' || e.id === 'finale') e.target = { x, z, hits: e.id === 'golden' ? 3 : 2 }
     if (e.id === 'drops' || e.id === 'finale') {
       const points = [[x, z], [x + 2, z], [x - 2, z], [x, z + 3], [x, z - 3], ...bags.map(([a, b]) => [a + .5, b + .5])]
-      e.drops = points.filter(([x, z]) => game.walkable(x, z)).slice(0, 5).map(([x, z]) => ({ x, z, collected: false }))
+      e.drops = points.filter(([x, z]) =>
+        game.walkable(x, z) && (!game.brainrot || game.sandbox?.walkable(x, z, 0, .35))).slice(0, 5).map(([x, z]) => ({ x, z, collected: false }))
     }
     if (e.id === 'boss') e.bodies.push(body('boss', x, z, .83))
     if (e.id === 'mafia') e.bodies.push(body('worker', x - 1, z, .35), body('worker', x + 1, z, .35))

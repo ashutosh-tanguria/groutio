@@ -3,7 +3,7 @@
 **If it exists, grout it.** An original colorful 3D Indian comedy territory game and physics sandbox. Play in a browser without signing in.
 
 ## Status
-Classic, Sandbox, Practice, twelve Challenges and a rotating Daily Challenge are playable in Grout Nagar. Classic supports up to fifteen rivals, twelve powers and ten dynamic world events. Records, wardrobe unlocks and settings save on this browser. Results can be downloaded as branded PNGs. See [development progress](docs/PROGRESS.md) and the [Phase 4 verification matrix](docs/PHASE_4.md).
+Brainrot, Grout ASMR, Classic, Sandbox, Practice, twelve Challenges and a rotating Daily Challenge are playable in Grout Nagar. Classic supports up to fifteen rivals, twelve powers and ten dynamic world events. Records, wardrobe unlocks and settings save on this browser. Results can be downloaded as branded PNGs. See [development progress](docs/PROGRESS.md) and the [Phase 5 delivery and verification](docs/PHASE_5.md).
 
 ## Product
 Players control a blocky mistri with a grout tool. Gather supplies, fill potholes, claim colored land, upgrade and cause cartoon chaos. Classic is a 3–5 minute timed match with AI competitors; Sandbox offers unrestricted experimentation. Original Hinglish comedy and quick replayable sessions make it suitable for short gameplay clips. Gameplay must remain entertaining after the meme trend fades.
@@ -25,7 +25,9 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite and select **Play Classic**. Choose a 30-second, 90-second, 3-minute or 5-minute round and 1, 3, 5, 9 or 15 rivals. Rookie, Standard and Expert change how rivals plan and react. Choose one Expert rival to face the Foreman. Move with WASD or the arrow keys, aim and hold the left mouse button to spray, dash with Space, and pause with Esc. Holding F sprays in your movement direction when the mouse is outside the arena. On touchscreens, the left stick moves and aims, while the right buttons spray and dash.
+Open the local URL printed by Vite. **Play Brainrot** starts a 90-second session with one available power. Spray a broken object to transform it, dash through workshop pieces, and interact with encounters to score. **Grout ASMR** opens six untimed restoration projects. Aim and hold Spray, F or the mouse button. Choose a grout color, hide progress, or finish and export your work at any time.
+
+Select **Play Classic** for territory competition. Expand **Classic settings** to change the round and rivals. Choose a 30-second, 90-second, 3-minute or 5-minute round and 1, 3, 5, 9 or 15 rivals. Rookie, Standard and Expert change how rivals plan and react. Choose one Expert rival to face the Foreman. Move with WASD or the arrow keys, aim and hold the left mouse button to spray, dash with Space, and pause with Esc. Holding F sprays in your movement direction when the mouse is outside the arena. On touchscreens, the left stick moves and aims, while the right buttons spray and dash.
 
 Leave your color to lay a trail, then loop back to bank the enclosed turf. Cross or spray an opponent’s exposed trail to cut it. When a rival contests your land, walk over the contested tile to clear the pressure. Spray from owned turf to reclaim nearby cells, repair potholes for grout and XP, and dash through striped barricades to clear a route. Gold **＋** pads refill grout, and supply bags give an instant top-up. The crew with the most turf when time runs out wins. Pause to zoom, mute, restart, or return to the menu.
 
@@ -33,7 +35,7 @@ Skillful closures, repairs and trail cuts charge Chaos. At 100%, press **1–3**
 
 Open **Sandbox** to build and explore without a clock. Select a tool, then click or tap a cell, press **F**, or use the touch action. Hold Grout to rebuild. Rotate ramps and bridges with **R** and undo placements or removals with **Z**. Rotate a bridge across the drain, or pair a ramp with a platform to walk onto the deck. Pause to change gravity, grout limits, or visitors, or to reset the workshop. In Free Camera, movement pans the view. Pick powers from the Chaos panel, or open **World events & rides** to trigger encounters, place a ride and mount nearby. Press **E** or tap Inspect when you approach a secret.
 
-**Challenges** gives each course an objective, tools and conditions. **Daily Challenge** rotates at midnight UTC using the same versioned date seed on every client. Use **Wardrobe** to preview and equip cosmetic accessories, **Records** to see progress, or **Settings** to change motion, shake, volume and the name on result cards.
+**Challenges** gives each course an objective, tools and conditions. **Daily Challenge** rotates at midnight UTC using the same versioned date seed on every client. Use **Wardrobe** to preview and equip cosmetic accessories, **Records** to see progress, or **Settings** to change graphics, sound mix, motion, Aura captions, Classic tips and the name on result cards.
 
 ```sh
 npm run typecheck
@@ -49,7 +51,7 @@ node scripts/benchmark.mjs
 The production site builds to `dist/`. Use `npm run assets` to regenerate both original GLBs from [the asset script](scripts/generate-assets.mjs). See [asset provenance](public/assets/LICENSES.md).
 
 ## Release boundaries
-Desktop and mobile browsers; Classic and Sandbox; locally simulated rivals; no backend-required launch. Online PvP, multiple maps, cross-device progress, global leaderboard, native Android packaging and monetization are future features. Local leaderboard only until a real backend exists.
+Desktop and touch browser controls, locally simulated rivals and local saves. See the Phase 5 verification matrix for device and browser coverage. Online PvP, multiple maps, cross-device progress, global leaderboard, native Android packaging and monetization are future features. Local leaderboard only until a real backend exists.
 
 ## Licensing
 Use original brand/characters, custom procedural art or correctly licensed assets. Record author, source, license and modifications. Check domain and trademark availability separately before release. No official relationship to Paper.io, Minecraft or Roblox is implied.
