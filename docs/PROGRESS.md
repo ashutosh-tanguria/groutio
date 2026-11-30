@@ -8,7 +8,7 @@ Updated 30 November 2026.
 | 1 Vertical slice | Verified | Original one-bot Practice, repair, direct paint, supply, dash, pause and restart are still available. |
 | 2 Classic | Verified in Chromium | Timed rounds, loop capture, contest and trail interruption, rival crews, economy, destructible barricades, standings and replay. |
 | 3A Sandbox | Verified in Chromium | Untimed workshop with destructible modules, construction, physics, camera modes and reset. |
-| 3B Classic rivals | Next | Personalities, difficulty, recovery and seeded balance checks. |
+| 3B Classic rivals | Verified in Chromium | Eight personalities, three difficulties, safer respawns and seeded match coverage. |
 | 4A–4C Chaos, events and challenges | Planned | Three starting powers, then a seeded event director and local progression. |
 | 5–7 Polish, mobile and launch | Planned | Game feel, mobile performance and PWA, share cards and optional recording. |
 
@@ -29,12 +29,32 @@ Updated 30 November 2026.
 
 ## Limits and next checkpoint
 
-Classic runs locally against bots on Grout Nagar. Human balance tuning, physical-device play, other browsers and frame-rate targets remain unverified. The fixed-step clock caps catch-up at half a second after a stall. The ten powers, Sandbox, persistent progression and PWA remain later milestones.
+Classic runs locally against bots on Grout Nagar. Human balance tuning, physical-device play and other browsers remain unverified. The fixed-step clock caps catch-up at half a second after a stall.
 
-### Phase 3A workshop
+## Phase 3A workshop
 
 - Sandbox has its own untimed rules. Break and grout-repair brick sections, place walls, ramps, platforms and three-cell bridges, and spawn or remove crates and barrels. Gravity, unlimited grout, neighborhood NPCs and a rival foreman are live settings. Undo covers placement and removal. Reset rebuilds the starter yard. Isometric, third-person and free camera are available on desktop and touch.
 - Collision derives from the edited grid. Interactive props use planar impulse transfer. Characters and debris fall under configurable gravity. The workshop caps props at 24, debris at 72 and undo at 48 operations. Static editing updates only affected render chunks.
 - `npm test` passed 23 tests, `npm run build` passed typecheck and production bundling, and both Sandbox Playwright tests passed. Inspected Chromium captures of desktop destruction, third-person gameplay and touch portrait and landscape. Touch coverage is emulated. Workshop edits and settings last for the current session.
 
-Next, implement Phase 3B with differentiated Classic rivals, difficulty and safer respawns. Run multi-seed balance checks and the complete browser regression suite.
+## Phase 3B Classic rivals
+
+- The Attacker, Builder, Expander, Supplier, Interceptor, Daredevil, Apprentice and Foreman prioritize different targets and trail risks. Rookie, Standard and Expert change reaction time, path search and tactics with the same movement, supply and scoring rules. Expert with one rival selects the Foreman. A player respawn prefers safer owned ground and receives longer grace on Rookie or after closely spaced bot cuts. A crew that loses its final tile respawns with a foothold.
+- In six seeded 90-second 15-bot matches, the winning crew held 54–75 tiles. Rookie produced 244–250 rival trail cuts, Standard 288–294, and Expert 300–305. A scripted player against five rivals was cut 1–2, 4–5 and 7–8 times respectively across two seeds per difficulty. The script finished last in all six rounds. These runs check difficulty separation and simulation stability.
+- `npm run typecheck`, `npm run build`, and all 30 unit tests passed. All seven Playwright scenarios passed against the production preview in Chromium with hardware WebGL. Inspected desktop Sandbox destruction, the third-person camera, Expert Classic and emulated touch portrait and landscape captures.
+
+## Production frame measurements
+
+Sampled five seconds of animation frames after warm-up in Chromium 159 with Intel UHD Graphics (TGL GT2). The desktop Sandbox sample included a wall collapse. The Expert sample used 15 rivals and player movement.
+
+| Scenario | Average FPS | p95 frame time |
+|---|---:|---:|
+| Sandbox, 1280 × 720 | 59.8 | 16.8 ms |
+| Expert Classic, 1280 × 720 | 58.0 | 16.8 ms |
+| Sandbox touch emulation, 390 × 844 | 60.0 | 16.8 ms |
+
+Forced SwiftShader samples averaged 1.6 FPS on desktop and 6.4 FPS in touch portrait on the same host. The touch numbers use the desktop GPU. Physical-device and other browser measurements remain pending.
+
+## Next checkpoint
+
+Start Phase 4A. Add Chaos gain for risky closures, combos, repairs and trail cuts, then a seeded three-choice offer with Grout Tsunami, Reverse Grout and Super Trowel. Test activation, expiry, cooldown, spawn counterplay and gain caps alongside the Classic regressions.

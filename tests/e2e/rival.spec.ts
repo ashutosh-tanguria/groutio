@@ -1,0 +1,22 @@
+import { expect, test } from '@playwright/test'
+
+test('Classic applies Expert difficulty and keeps the Foreman opponent on restart', async ({ page }, info) => {
+  const epoch = new Date('2026-01-01T00:00:00Z')
+  await page.clock.install({ time: epoch })
+  await page.clock.pauseAt(epoch.valueOf() + 10_000)
+  await page.goto('/')
+  const difficulty = page.getByLabel('Difficulty')
+  await expect(difficulty).toHaveValue('standard')
+  await difficulty.selectOption('expert')
+  await page.getByLabel('Bots', { exact: true }).selectOption('1')
+  await page.getByRole('button', { name: 'Play Classic' }).click()
+  const foreman = page.getByLabel('Live leaderboard').getByText('Foreman')
+  await expect(foreman).toBeVisible()
+  for (let step = 0; step < 8; step++) await page.clock.fastForward(400)
+  await expect(page.getByText('ROUND STARTS IN')).toBeHidden()
+  await page.screenshot({ path: info.outputPath('classic-expert.png') })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Restart', exact: true }).click()
+  await expect(foreman).toBeVisible()
+  await expect(page.getByText('ROUND STARTS IN')).toBeVisible()
+})

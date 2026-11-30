@@ -3,6 +3,7 @@ import { Session, type GameOptions, type Mode, type Score } from '../game/sessio
 import { DEFAULT_CLASSIC, RIVAL_COUNTS, ROUND_LENGTHS, tools, type ClassicOptions } from '../game/core/classic'
 import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool } from '../game/core/sandbox'
 import { Entrants, MatchLadder, MatchResults, MatchTimer } from './MatchHud'
+import { difficulties, difficultyKeys, type Difficulty } from '../game/core/rivalProfiles'
 import { WorkshopHud, WorkshopSettings } from './WorkshopHud'
 
 function Icon({ name }: { name: 'pause' | 'sound' | 'muted' | 'arrow' | 'pin' | 'bolt' | 'spray' }) {
@@ -219,6 +220,12 @@ export function App() {
             <label>Bots <select aria-label="Bots" value={options.bots} onChange={event => setOptions({ ...options, bots: Number(event.target.value) })}>
               {RIVAL_COUNTS.map(count => <option key={count}>{count}</option>)}
             </select></label>
+            <label>Difficulty <select aria-label="Difficulty" value={options.difficulty ?? 'standard'}
+              onChange={event => setOptions({ ...options, difficulty: event.target.value as Difficulty })}>
+              {difficultyKeys.map(key => <option key={key} value={key}>{difficulties[key].label}</option>)}
+            </select></label>
+          </div>
+          <div className="side-modes">
             <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, null)}>Practice</button>
             <button className="quiet-button sandbox-entry" disabled={load !== 'ready'} onClick={() => change('game', true, workshopOptions)}>Sandbox</button>
           </div>

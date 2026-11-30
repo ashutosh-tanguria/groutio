@@ -1,10 +1,12 @@
+import type { Difficulty } from './rivalProfiles'
+
 export const STEP = 1 / 60
 export const ROUND_LENGTHS = [30, 90, 180, 300] as const
 export const RIVAL_COUNTS = [1, 3, 5, 9, 15] as const
-export const DEFAULT_CLASSIC = { seconds: 180, bots: 5 }
+export const DEFAULT_CLASSIC: Required<ClassicOptions> = { seconds: 180, bots: 5, difficulty: 'standard' }
 export const COUNTDOWN = 3
 
-export interface ClassicOptions { seconds: number; bots: number }
+export interface ClassicOptions { seconds: number; bots: number; difficulty?: Difficulty }
 export type Phase = 'practice' | 'sandbox' | 'countdown' | 'playing' | 'results'
 
 export const crews = [
@@ -50,4 +52,5 @@ export interface Standing {
   repairs: number
   reachedAt: number
   rank: number
+  personality?: string
 }

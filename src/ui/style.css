@@ -525,3 +525,8 @@ kbd {
   .workshop-panel { top: max(9px, env(safe-area-inset-top)); width: 196px; }
   .sandbox .toast { bottom: 94px; }
 }
+
+.side-modes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+@media (pointer: coarse) {
+  .side-modes button { min-height: 39px; }
+}

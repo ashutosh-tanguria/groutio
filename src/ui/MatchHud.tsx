@@ -4,9 +4,11 @@ import type { Score } from '../game/session'
 const tint = (id: number) => '#' + crews[id - 1].color.toString(16).padStart(6, '0')
 
 export function Entrants({ entries }: { entries: Standing[] }) {
-  return entries.map(({ id, rank, percent }) => <div key={id} className={`entrant ${id === 1 ? 'you' : 'rival'}`}>
+  return entries.map(({ id, rank, percent, personality }) => <div key={id} className={`entrant ${id === 1 ? 'you' : 'rival'}`}>
     <span className="ladder-rank">{rank}</span><i style={{ backgroundColor: tint(id) }} />
-    <span>{crews[id - 1].name} {id !== 1 && <small>BOT</small>}</span>
+    <span title={personality === 'Foreman' ? crews[id - 1].name : personality}>
+      {personality === 'Foreman' ? 'Foreman' : crews[id - 1].name} {id !== 1 && <small>{personality === 'Foreman' ? 'BOT' : personality ?? 'BOT'}</small>}
+    </span>
     <strong data-testid={id === 1 ? 'your-territory' : id === 2 ? 'bot-territory' : undefined}>{percent.toFixed(1)}<small>%</small></strong>
   </div>)
 }

@@ -4,6 +4,7 @@ import {
   crews, tools, type ClassicOptions, type Phase, type Standing,
 } from './classic'
 import { ClassicRival } from './rival'
+import { difficultyKeys, type Difficulty } from './rivalProfiles'
 import { Sandbox, type SandboxOptions, type SandboxTool, type WorkshopEvent } from './sandbox'
 import { Territory } from './territory'
 
@@ -92,6 +93,7 @@ export class Simulation {
   readonly workers: Worker[]
   readonly events: GameEvent[] = []
   readonly classic: boolean
+  readonly difficulty: Difficulty
   readonly sandbox?: Sandbox
   phase: Phase
   time = 0
@@ -103,11 +105,15 @@ export class Simulation {
   private nextEmpty = 0
   private target = -1
   private randomState: number
+  private lastPlayerBotCut = -Infinity
+  private playerRecovery = SPAWN_SHIELD
 
   constructor(seed = 93103, options?: ClassicOptions, workshop?: SandboxOptions) {
     const bots = options ? Math.round(Math.min(crews.length - 1, Math.max(0, finite(options.bots))))
       : workshop ? 3 : 1
     this.classic = !!options
+    const difficulty = options?.difficulty
+    this.difficulty = difficulty && difficultyKeys.includes(difficulty) ? difficulty : 'standard'
     this.phase = options ? 'countdown' : workshop ? 'sandbox' : 'practice'
     this.duration = options ? Math.round(Math.min(300, Math.max(1, finite(options.seconds))) / STEP) : 0
     this.territory = new Territory(bots + 1)
@@ -119,7 +125,7 @@ export class Simulation {
       this.workers.splice(1)
       this.configureWorkshop(workshop)
     }
-    this.rivals = options ? this.workers.slice(1).map(actor => new ClassicRival(actor.id, () => this.random())) : []
+    this.rivals = options ? this.workers.slice(1).map(actor => new ClassicRival(actor.id, () => this.random(), this.difficulty, bots === 1)) : []
     for (const [x, z] of potholes) this.damage[cellAt(x, z)] = 1
     if (options) for (const [x, z] of barricades) this.props[cellAt(x, z)] = 1
     for (const actor of this.sandbox ? [] : this.workers) {
@@ -183,6 +189,7 @@ export class Simulation {
     this.sandbox?.step()
     for (const actor of this.workers) {
       if (this.counts[actor.id] !== this.previousCounts[actor.id]) actor.reachedAt = this.ticks
+      if (this.classic && !this.counts[actor.id] && !actor.respawnAt) this.knockOut(actor)
     }
     if (this.classic && this.ticks >= this.duration) {
       this.phase = 'results'
@@ -201,6 +208,7 @@ export class Simulation {
   standings(): Standing[] {
     return this.workers.map(({ id, repairs, reachedAt }) => ({
       id, repairs, reachedAt, cells: this.counts[id], percent: this.percent(id), rank: 0,
+      personality: this.rivals[id - 2]?.profile.name,
     })).sort((a, b) => b.cells - a.cells || b.repairs - a.repairs || a.reachedAt - b.reachedAt || a.id - b.id)
       .map((entry, i) => ({ ...entry, rank: i + 1 }))
   }
@@ -476,6 +484,13 @@ export class Simulation {
   }
 
   private knockOut(actor: Worker, attacker = 0) {
+    if (actor.id === 1) {
+      this.playerRecovery = this.difficulty === 'rookie' ? 3.6 : SPAWN_SHIELD
+      if (attacker > 1) {
+        if (this.time - this.lastPlayerBotCut < 10) this.playerRecovery = 5.2
+        this.lastPlayerBotCut = this.time
+      }
+    }
     this.territory.clearTrail(actor.path)
     actor.respawnAt = (this.ticks + Math.round(RESPAWN_DELAY / STEP)) * STEP
     actor.supply = Math.max(24, actor.supply * .7)
@@ -490,7 +505,15 @@ export class Simulation {
     for (let cell = 0; cell < CELLS; cell++) {
       if (!this.passable(cell) || this.territory.trail[cell]) continue
       const priority = this.owner[cell] === actor.id ? 0 : this.owner[cell] ? 1000 : 100
-      const distance = priority + Math.abs(cellX(cell) - cellX(actor.home)) + Math.abs(cellZ(cell) - cellZ(actor.home))
+      let danger = 0
+      if (actor.id === 1) {
+        for (const rival of this.workers) {
+          if (rival === actor || rival.respawnAt) continue
+          const separation = Math.hypot(cellX(cell) - rival.x, cellZ(cell) - rival.z)
+          danger = Math.max(danger, Math.max(0, 6 - separation) * 4)
+        }
+      }
+      const distance = priority + danger + Math.abs(cellX(cell) - cellX(actor.home)) + Math.abs(cellZ(cell) - cellZ(actor.home))
       if (distance < best) {
         best = distance
         closest = cell
@@ -501,7 +524,7 @@ export class Simulation {
     actor.prevX = actor.x = cellX(closest)
     actor.prevZ = actor.z = cellZ(closest)
     actor.respawnAt = 0
-    actor.shieldUntil = this.time + SPAWN_SHIELD
+    actor.shieldUntil = this.time + (actor.id === 1 ? this.playerRecovery : SPAWN_SHIELD)
     this.emit('respawn', actor)
   }
 

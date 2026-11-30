@@ -9,6 +9,12 @@ Maintain typed arrays or compact buffers for cell owner, trail owner, fill/repai
 ## Physics and models
 Use kinematic character movement, simple collider proxies, collision layers, bounded dynamic objects; static colliders for buildings, debris with sleep/TTL, no collider per grout particle. Rapier for prop interactions where useful. Destruction changes modular block state, updates collision, pools debris; repair restores correct state. Avoid expensive real fluid: grout is cell mesh + instanced visual droplets, spline/brush trail and shader easing. Render chunks or instanced meshes, reuse geometries/materials, dynamic instance color, frustum culling. Separate visual simulation from authority. Character animation states idle, walk/run, spray, hit, victory, respawn, jump/boost. Use original GLB where feasible with Blender Python reproducible script, correct scale/pivot, optimized textures, animation clips, collider proxies. Procedural fallback must remain aesthetically coherent. Compress assets only when decoder support is bundled and tested. Keep asset manifest (path, author, source, license, modifications, size). No ripped game assets.
 
+Sandbox stores one modular section per cell in the fixed 60 Hz simulation. Bridge decks edit three cells atomically. Character grounding reads ramp and platform surfaces, and the edited grid blocks character and prop movement. Cap interactive props at 24, pooled debris at 72 and undo at 48 edits. Only dirty 5 × 5 render chunks rebuild static instances. Debris uses gravity, drag, bounce and a short lifetime. Props resolve simple planar contacts. Original GLBs keep their existing roles.
+
+## Classic decision scheduling
+
+Rivals stagger seeded decisions on the simulation clock and reuse typed-array queues, distance and danger grids. Personality weights pick between bounded expansion loops, refills, shots, interceptions and pressure defense. Difficulty changes planning horizon, reaction time and risk. Protected enemy trails are excluded from route search and targeting. Player respawns prefer owned cells away from rivals, and a crew with no remaining turf respawns with a tile to restart its trail.
+
 ## Persistence and privacy
 Versioned local storage/IndexedDB schema for preferences, cosmetic unlocks, local records; validate untrusted data and migrate or reset safely. Debounce writes, handle quota and unavailable storage. Do not store credentials or personal data. No compulsory login, analytics or ads in MVP. PWA HTTPS or localhost: manifest/icons/start URL, versioned service worker, precache required core assets, navigation fallback and update behavior. Test offline after first successful cache and distinguish unavailable features. Avoid caching secrets or unbounded recordings. Hosting static (Cloudflare Pages or equivalent); base path and cache invalidation documented.
 
@@ -24,8 +30,6 @@ Aim desktop 60 FPS, lower-end mobile 30 FPS; initial compressed transfer ideally
 
 ## Post-MVP
 Online multiplayer requires authoritative server (Colyseus or equivalent), room codes, input validation, anti-cheat/rate limits, state replication, interpolation/reconciliation, disconnect/reconnect, deployment and privacy review. Never label local bots as online. Global leaderboard needs validated server scores. Add map packs, native wrapper (e.g. Capacitor) or Android distribution only after validation. No guarantee of app store approval.
-
-Sandbox stores one modular section per cell in the fixed 60 Hz simulation. Bridge decks edit three cells atomically. Character grounding reads ramp and platform surfaces, and the edited grid blocks character and prop movement. Cap interactive props at 24, pooled debris at 72 and undo at 48 edits. Only dirty 5 × 5 render chunks rebuild static instances. Debris uses gravity, drag, bounce and a short lifetime. Props resolve simple planar contacts. Original GLBs keep their existing roles.
 
 ## Milestone dependencies
 
