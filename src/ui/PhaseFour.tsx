@@ -1,6 +1,5 @@
-import { decodeTouch, touchDefaults, type TouchSettings } from '../game/input/touchSettings'
-import { audioDefaults, type AudioMix } from '../game/audio'
-import { graphicsPresets, graphicsQuality, type GraphicsQuality } from '../game/render/quality'
+import { channels, defaultPresentation, type Presentation } from '../game/presentation'
+import { graphicsPresets, graphicsQuality } from '../game/render/quality'
 import { useState } from 'react'
 import { challenges, challengeSpec, type ChallengeResult } from '../game/core/challenges'
 import { powers } from '../game/core/powers'
@@ -8,39 +7,6 @@ import { achievementNames } from '../game/profile'
 import type { Score } from '../game/session'
 
 export type Hub = 'challenges' | 'daily' | 'cosmetics' | 'stats' | 'settings'
-export interface Presentation extends AudioMix {
-  touch: TouchSettings
-  reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean; aura: boolean
-}
-const channels = [
-  ['volume', 'Master volume'], ['music', 'Music'], ['effects', 'Effects'], ['dialogue', 'Dialogue'], ['ambient', 'Ambient'],
-] as const
-const presentKey = 'grout.presentation'
-export function defaultPresentation(): Presentation {
-  return { touch: { ...touchDefaults }, graphics: 'auto', coaching: true, aura: true, ...audioDefaults, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true }
-}
-
-export function loadPresentation(): Presentation {
-  const defaults = defaultPresentation()
-  try {
-    const saved = JSON.parse(localStorage.getItem(presentKey) ?? 'null')
-    if (!saved) return defaults
-    const mix = { ...audioDefaults }
-    for (const [key] of channels) {
-      const value = saved[key]
-      if (typeof value === 'number' && Number.isFinite(value)) mix[key] = Math.max(0, Math.min(1, value))
-    }
-    return { ...mix, touch: decodeTouch(saved.touch), graphics: graphicsQuality(saved.graphics), coaching: saved.coaching !== false, aura: saved.aura !== false, reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced,
-      shake: typeof saved.shake === 'boolean' ? saved.shake : defaults.shake }
-  } catch {
-    return defaults
-  }
-}
-
-export function savePresentation(settings: Presentation) {
-  try { localStorage.setItem(presentKey, JSON.stringify(settings)) } catch { /* storage can be unavailable */ }
-}
-
 export function PresentationControls({ value, update }: { value: Presentation; update: (settings: Presentation) => void }) {
   return <><fieldset className="presentation-settings">
     <legend>Presentation</legend>

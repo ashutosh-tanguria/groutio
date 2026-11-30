@@ -1,18 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { challengeIds, challenges, dailyChallenge, type ChallengeId, type ChallengeOptions } from '../game/core/challenges'
 import { powers, powerIds } from '../game/core/powers'
 import { secrets, secretIds } from '../game/core/secrets'
 import { achievementNames, cosmeticIds, cosmetics, dailyKey, profileRank, unlocked, type CosmeticId, type Profile } from '../game/profile'
 import type { Session } from '../game/session'
-import { PresentationControls, type Hub, type Presentation } from './PhaseFour'
+import { PresentationControls, type Hub } from './PhaseFour'
+import type { Presentation } from '../game/presentation'
 
 const headings: Record<Hub, string> = {
   challenges: 'Challenges', daily: 'Daily Challenge', cosmetics: 'Mistri wardrobe', stats: 'Mistri records', settings: 'Settings',
 }
 
-export default function HubPanel({ hub, profile, session, back, start, setProfile, clear, presentation, changeSettings }: {
+export default function HubPanel({ hub, profile, session, back, start, setProfile, clear, presentation, changeSettings, appTools }: {
   hub: Hub; profile: Profile; session: Session | null; back: () => void; start: (challenge: ChallengeOptions) => void
-  setProfile: (profile: Profile) => void; clear: () => void; presentation: Presentation; changeSettings: (value: Presentation) => void
+  setProfile: (profile: Profile) => void; clear: () => void; presentation: Presentation; changeSettings: (value: Presentation) => void; appTools?: ReactNode
 }) {
   const [chosen, setChosen] = useState<ChallengeId>('turf')
   const [daily, setDaily] = useState(() => dailyChallenge())
@@ -20,6 +21,7 @@ export default function HubPanel({ hub, profile, session, back, start, setProfil
   const [orbit, setOrbit] = useState(0)
   const [confirm, setConfirm] = useState(false)
   const [name, setName] = useState(profile.name)
+  useEffect(() => { setName(profile.name) }, [profile.name])
   useEffect(() => {
     if (hub !== 'daily') return
     const timer = window.setInterval(() => {
@@ -39,7 +41,7 @@ export default function HubPanel({ hub, profile, session, back, start, setProfil
   const favorite = [...powerIds].sort((a, b) => (profile.powers[b] ?? 0) - (profile.powers[a] ?? 0))[0]
   const rank = profileRank(profile)
   return <section className={`hub hub-${hub}`} aria-labelledby="hub-title">
-    <div className="hub-header"><button className="quiet-button" onClick={back}>← Back</button><h2 id="hub-title">{headings[hub]}</h2></div>
+    <div className="hub-header"><button className="quiet-button" onClick={back}><span aria-hidden="true">←</span> Back</button><h2 id="hub-title">{headings[hub]}</h2></div>
     {(hub === 'challenges' || hub === 'daily') && <>
       {hub === 'challenges' && <div className="challenge-list" aria-label="Choose a challenge">
         {challengeIds.map(id => <button key={id} aria-pressed={chosen === id} onClick={() => setChosen(id)}>
@@ -101,6 +103,7 @@ export default function HubPanel({ hub, profile, session, back, start, setProfil
       <label className="profile-name">Name on result cards <input type="text" maxLength={24} value={name}
         onChange={event => setName(event.target.value)} onBlur={() => setProfile({ ...profile, name: name.trim() || 'Mistri' })} /></label>
       <PresentationControls value={presentation} update={changeSettings} />
+      {appTools}
       <div className="clear-profile">
         {confirm && <p>Erase your saved records, achievements and cosmetics on this browser?</p>}
         <button className="quiet-button" onClick={() => { if (confirm) { clear(); setName('Mistri') }; setConfirm(!confirm) }}>

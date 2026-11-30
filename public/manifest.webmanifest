@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "GROUT.IO — Grout Bhar Denge!",
+  "short_name": "GROUT.IO",
+  "description": "Repair, build and claim Grout Nagar in a 3D browser game with Classic, Brainrot and Grout ASMR.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#23473d",
+  "background_color": "#24493f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Play Brainrot", "url": "./?play=brainrot", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Grout ASMR", "url": "./?play=asmr", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

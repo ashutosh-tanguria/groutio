@@ -1,14 +1,13 @@
-import type { TouchSettings } from './input/touchSettings'
+import type { Presentation } from './presentation'
 import { restorationTypes, type CasualMode, type CasualOptions, type GroutColor, type RestorationId } from './core/restoration'
 import { locals } from './core/brainrot'
-import type { GraphicsQuality } from './render/quality'
 import { challengeSpec, type ChallengeOptions, type ChallengeResult } from './core/challenges'
 import { secrets, type SecretId } from './core/secrets'
 import type { AchievementId, CosmeticId, RunRecord } from './profile'
 import { worldEvents, type WorldEventId } from './core/worldEvents'
 import { powers, type PowerId } from './core/powers'
 import { auraCaption, coachSteps, highlight, progressCoach, SubtitleGate, type Highlight } from './feedback'
-import { GameAudio, type AudioMix } from './audio'
+import { GameAudio } from './audio'
 import { DEFAULT_CLASSIC, tools, type ClassicOptions, type Phase, type Standing } from './core/classic'
 import { FixedClock } from './core/clock'
 import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool } from './core/sandbox'
@@ -68,9 +67,7 @@ export class Session {
   readonly audio = new GameAudio()
   readonly controls: Controls
   mode: Mode = 'menu'
-  private cameraZoom = 1
-  get zoom() { return this.cameraZoom }
-  set zoom(value: number) { this.cameraZoom = value; this.scheduleFrame() }
+  private zoom = 1
   workshopTool: SandboxTool = 'grout'
   private cameraView: CameraView = 'isometric'
   get workshopView() { return this.cameraView }
@@ -181,8 +178,10 @@ export class Session {
     this.report()
   }
 
-  configurePresentation(settings: AudioMix & { touch: TouchSettings; reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean; aura: boolean }, cosmetic: CosmeticId) {
+  configurePresentation(settings: Presentation, cosmetic: CosmeticId) {
     this.controls.touch = settings.touch
+    this.audio.muted = settings.muted
+    this.zoom = settings.zoom
     this.motion = settings.reduced
     this.aura = settings.aura
     this.scene.configure(settings.reduced, settings.shake, cosmetic, settings.graphics)

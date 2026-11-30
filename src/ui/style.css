@@ -851,3 +851,7 @@ select:focus-visible, summary:focus-visible { outline: 3px solid #299981; outlin
 .loading-arena { font-size: .8rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .loading-arena progress { width: 85px; accent-color: var(--gold); }
 .hub-loading { position: absolute; inset: auto auto 20px 20px; margin: 0; background: var(--paper); padding: 10px; border-radius: 8px; }
+
+.device-settings { border-top: 1px solid #24343a44; margin-block: 14px; padding-top: 10px; }
+.device-settings h3, .device-settings p { margin: 0 0 8px; }
+.device-settings .quiet-button { margin: 0 6px 6px 0; }

@@ -14,3 +14,5 @@
 
 - Phase 5 adds the original helmet favicon, inline power symbols, title treatment and result-card graphics. Art sources are `public/favicon.svg`, `src/ui/ChaosHud.tsx`, `src/ui/style.css` and `src/game/resultCard.ts`.
 - Twelve restoration models are original procedural geometry in `src/game/render/restorationView.ts`. Effects, music and ambience in `src/game/audio.ts` use synthesized oscillator envelopes and original note sequences.
+
+- Phase 6 install icons derive from the original helmet in `public/favicon.svg`. Regenerate them with `node scripts/generate-icons.mjs`.

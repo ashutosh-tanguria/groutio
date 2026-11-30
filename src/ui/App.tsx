@@ -1,3 +1,7 @@
+import { SaveBackupControls } from './SaveBackupControls'
+import { loadPresentation, savePresentation, type Presentation } from '../game/presentation'
+import { usePwa } from '../game/pwa/usePwa'
+import { PwaControls } from './PwaControls'
 import type { TouchSettings } from '../game/input/touchSettings'
 import { CasualClock, CasualResults, RestorationHud } from './CasualHud'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
@@ -9,7 +13,7 @@ import { difficulties, difficultyKeys, type Difficulty } from '../game/core/riva
 import { secrets } from '../game/core/secrets'
 import { challengeSpec } from '../game/core/challenges'
 import { discover, freshProfile, readProfile, recordRun, writeProfile, type Profile } from '../game/profile'
-import { ChallengeHud, ChallengeResults, loadPresentation, PresentationControls, savePresentation, type Hub, type Presentation } from './PhaseFour'
+import { ChallengeHud, ChallengeResults, PresentationControls, type Hub } from './PhaseFour'
 import { WorldHud } from './WorldHud'
 import { ChaosHud } from './ChaosHud'
 import { WorkshopHud, WorkshopSettings } from './WorkshopHud'
@@ -143,6 +147,7 @@ export function App() {
   const playButton = useRef<HTMLButtonElement>(null)
   const [loadedModels, setLoadedModels] = useState(0)
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading')
+  const pwa = usePwa(load === 'ready')
   const [mode, setMode] = useState<Mode>('menu')
   const [options, setOptions] = useState<ClassicOptions>(DEFAULT_CLASSIC)
   const [workshopOptions, setWorkshopOptions] = useState<SandboxOptions>(DEFAULT_SANDBOX)
@@ -153,8 +158,6 @@ export function App() {
   const [notice, setNotice] = useState('')
   const [aura, setAura] = useState('')
   const [showProject, setShowProject] = useState(true)
-  const [muted, setMuted] = useState(false)
-  const [zoom, setZoom] = useState(1)
   const [hub, setHub] = useState<Hub>()
   const [HubPanel, setHubPanel] = useState<HubComponent>()
   const [hubError, setHubError] = useState(false)
@@ -183,6 +186,7 @@ export function App() {
   }, [])
   const [attempt, setAttempt] = useState(0)
   const activeMode = useRef<Mode>('menu')
+  const shortcut = useRef(new URLSearchParams(location.search).get('play'))
 
   useEffect(() => {
     let current: Session | undefined
@@ -253,6 +257,18 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    if (load !== 'ready') return
+    const play = shortcut.current
+    shortcut.current = null
+    if (play === 'brainrot' || play === 'asmr') {
+      const url = new URL(location.href)
+      url.searchParams.delete('play')
+      history.replaceState(history.state, '', url)
+      change('game', true, { casual: play })
+    }
+  }, [change, load])
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat || !['game', 'paused'].includes(activeMode.current)) return
       event.preventDefault()
@@ -285,18 +301,18 @@ export function App() {
     }
   }, [mode])
 
+  const { muted, zoom } = presentation
   function toggleSound() {
     const next = !muted
     if (session.current) {
       session.current.audio.muted = next
       if (!next) session.current.audio.unlock()
     }
-    setMuted(next)
+    changeSettings({ ...presentation, muted: next })
   }
 
   function changeZoom(value: number) {
-    if (session.current) session.current.zoom = value
-    setZoom(value)
+    changeSettings({ ...presentation, zoom: value })
   }
 
   const workshop = score.workshop
@@ -308,7 +324,9 @@ export function App() {
   const tool = tools[score.tier]
   const nextTool = tools[score.tier + 1]
   const progress = nextTool ? (score.xp - tool.xp) / (nextTool.xp - tool.xp) : 1
-  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${casual ? ' ' + casual : ''}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`} style={{ '--stick-size': `${presentation.touch.stickSize}px` } as CSSProperties} onClickCapture={event => {
+  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${casual ? ' ' + casual : ''}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`} style={{ '--stick-size': `${presentation.touch.stickSize}px` } as CSSProperties} onPointerDownCapture={() => {
+    if (mode === 'game') session.current?.audio.unlock()
+  }} onClickCapture={event => {
     if (mode === 'menu' && event.target instanceof Element && event.target.closest('button, summary')) {
       session.current?.audio.unlock()
       session.current?.audio.play('ui')
@@ -322,7 +340,15 @@ export function App() {
     </section> : mode === 'menu' && hub ? HubPanel ? <HubPanel key={hub} hub={hub} session={session.current} profile={profile}
       back={() => { setHub(undefined); requestAnimationFrame(() => playButton.current?.focus()) }}
       start={config => change('game', true, config)} setProfile={updateProfile} clear={() => updateProfile(freshProfile())}
-      presentation={presentation} changeSettings={changeSettings} /> : <div className="hub-loading" role="status">
+      presentation={presentation} changeSettings={changeSettings} appTools={hub === 'settings' ? <>
+        <PwaControls app={pwa} />
+        <SaveBackupControls current={{ profile, presentation }} apply={backup => {
+          profileRef.current = backup.profile
+          presentationRef.current = backup.presentation
+          setProfile(backup.profile)
+          setPresentation(backup.presentation)
+        }} />
+      </> : undefined} /> : <div className="hub-loading" role="status">
         {hubError ? 'Couldn’t load this menu. Reopen the page to try again.' : 'Loading…'}
         <button className="quiet-button" onClick={() => setHub(undefined)}>Back</button>
       </div> : mode === 'menu' ? <>
@@ -365,6 +391,7 @@ export function App() {
             <button disabled={load !== 'ready'} onClick={() => setHub('cosmetics')}>Wardrobe</button>
             <button onClick={() => setHub('stats')}>Records</button>
             <button onClick={() => setHub('settings')}>Settings</button>
+            {(pwa.canInstall || pwa.waiting) && <button onClick={() => setHub('settings')}>{pwa.waiting ? 'Update ready' : 'Install'}</button>}
           </nav>
         </div>
 
