@@ -567,3 +567,29 @@ kbd {
 @media (pointer: coarse) and (orientation: landscape) {
   .classic .toast, .sandbox .toast { bottom: 151px; }
 }
+
+.world-status {
+  position: absolute; z-index: 4; top: 90px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  border: 2px solid #223838; border-radius: 9px; padding: 5px 10px; background: #fff0bd;
+}
+.world-status span { font-size: .8rem; }
+.world-menu {
+  position: absolute; z-index: 5; top: 68px; right: 14px; padding: 7px 9px;
+  border: 2px solid #203739; border-radius: 9px; background: #fff5df; font-size: .85rem; font-weight: 800;
+}
+.world-menu summary { cursor: pointer; }
+.world-menu div { display: flex; gap: 5px; margin-block: 6px; justify-content: space-between; }
+.world-menu select, .world-menu button {
+  font: inherit; color: inherit; border: 1px solid #203739; border-radius: 5px; padding: 5px; background: #efe2ff;
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .world-menu { right: 9px; top: 64px; max-width: 45vw; }
+  .world-menu div { flex-wrap: wrap; }
+  .world-menu select { max-width: 100%; }
+  .world-status { top: 137px; font-size: .8rem; }
+  .sandbox .world-status { top: 245px; }
+}
+@media (orientation: landscape) and (max-height: 510px) {
+  .world-status { top: 59px; }
+}

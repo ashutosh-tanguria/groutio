@@ -272,15 +272,29 @@ export class Sandbox {
     emit('smash', cellX(cell), cellZ(cell))
   }
 
-  contact(x: number, z: number, dx: number, dz: number, dash: boolean, emit: Emit) {
+  contact(x: number, z: number, dx: number, dz: number, dash: boolean, emit: Emit, radius = .31) {
     let clear = true
     for (const prop of this.props) {
-      if (Math.hypot(x - prop.x, z - prop.z) >= .31 + CRATE) continue
+      if (Math.hypot(x - prop.x, z - prop.z) >= radius + CRATE) continue
       if ((prop.x - x) * dx + (prop.z - z) * dz < 0) continue
       if (dash && prop.vx * dx + prop.vz * dz < 3) this.kick(prop, dx, dz, emit)
       clear = false
     }
     return clear
+  }
+
+  attract(x: number, z: number, radius: number) {
+    const pull = (body: Prop | Debris) => {
+      const dx = x - body.x
+      const dz = z - body.z
+      const distance = Math.hypot(dx, dz)
+      if (distance > radius || distance < .28) return
+      const force = Math.min(1.15, distance * .48) / distance
+      body.vx = Math.max(-5, Math.min(5, body.vx + dx * force))
+      body.vz = Math.max(-5, Math.min(5, body.vz + dz * force))
+    }
+    this.props.forEach(pull)
+    this.debris.forEach(chunk => { if (chunk.life > 0) pull(chunk) })
   }
 
   private kick(prop: Prop, dx: number, dz: number, emit: Emit) {

@@ -1,6 +1,12 @@
 import type { GameEvent } from './core/simulation'
 
 const cues = {
+  world: [[277, 420, .25, .13], [420, 552, .21, .09, .12]],
+  'world-impact': [[145, 54, .25, .12]],
+  'world-action': [[449, 730, .19, .13], [740, 985, .24, .09, .09]],
+  festival: [[268, 220, .13, .11], [395, 440, .17, .06, .11], [164, 80, .15, .11, .28]],
+  buffalo: [[140, 92, .25, .10], [108, 82, .25, .08, .18]],
+  engine: [[47, 74, .2, .10], [68, 55, .22, .09, .16]],
   power: [[220, 540, .24, .15], [440, 880, .3, .11, .08]],
   'power-end': [[410, 210, .17, .08]],
   'power-step': [[96, 45, .18, .12]],
@@ -25,10 +31,11 @@ const cues = {
   shove: [[70, 170, .12, .085], [230, 88, .14, .05, .05]],
   salvage: [[500, 260, .13, .07]],
   finish: [[392, 485, .19, .10], [495, 590, .21, .09, .11], [590, 783, .36, .08, .22]],
-} as const satisfies Record<GameEvent['kind'] | 'hit', ReadonlyArray<readonly [number, number, number, number, number?]>>
+} as const satisfies Record<GameEvent['kind'] | 'hit' | 'festival' | 'buffalo' | 'engine', ReadonlyArray<readonly [number, number, number, number, number?]>>
 
 export class GameAudio {
   muted = false
+  volume = .8
   private context: AudioContext | undefined
   private output: GainNode | undefined
   private readonly next = new Map<keyof typeof cues, number>()
@@ -59,7 +66,7 @@ export class GameAudio {
       oscillator.frequency.setValueAtTime(start, time)
       oscillator.frequency.exponentialRampToValueAtTime(end, time + duration * .8)
       gain.gain.setValueAtTime(.001, time)
-      gain.gain.linearRampToValueAtTime(volume, time + .014)
+      gain.gain.linearRampToValueAtTime(Math.max(.001, volume * this.volume), time + .014)
       gain.gain.exponentialRampToValueAtTime(.001, time + duration)
       oscillator.connect(gain).connect(this.output)
       this.voices++

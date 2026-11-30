@@ -10,7 +10,8 @@ Updated 30 November 2026.
 | 3A Sandbox | Verified in Chromium | Untimed workshop with destructible modules, construction, physics, camera modes and reset. |
 | 3B Classic rivals | Verified in Chromium | Eight personalities, three difficulties, safer respawns and seeded match coverage. |
 | 4A Chaos and signature powers | Verified in Chromium | Chaos meter, Groutzilla, Grout Tsunami and JCB Rampage. |
-| 4B–4C Events and challenges | Planned | Nine additional powers, world events, challenges and local progression. |
+| 4B Powers and events | Verified in Chromium | Twelve powers, ten world events, bot counterplay and Sandbox interactions. |
+| 4C Challenges and progression | Planned | Challenges, records, cosmetics, achievements and result cards. |
 | 5–7 Polish, mobile and launch | Planned | Game feel, mobile performance and PWA, share cards and optional recording. |
 
 ## Classic rules and implementation
@@ -63,3 +64,12 @@ Forced SwiftShader samples averaged 1.6 FPS on desktop and 6.4 FPS in touch port
 - `npm test` passed 37 tests. Typecheck and production build passed. Eight Chromium scenarios passed against production, including the original seven and a signature-power Sandbox smoke test. Inspected home, Classic, mobile portrait and all three power captures. Physical devices and player enjoyment remain unverified.
 - Next checkpoint adds the nine remaining powers, AI power use and counterplay, ten seeded world events and workshop event controls.
 - Production benchmark with `node scripts/benchmark.mjs` on Chromium 159 / Intel UHD TGL GT2 at 1280 × 720. Classic with 15 Expert rivals and the three isolated powers ran at about 60 FPS with p95 frame times under 17 ms. Wave sampled 2.1 s, other cases 5 s.
+
+## Phase 4B Powers and world events
+
+- The same registry now manages all twelve powers, including bounded turf reversal, an evadable rain field, supply attraction and prop physics, a repair/expansion helper, a jetpack, a buffalo mount and narrow Nano routes. Classic rivals choose powers by role and can avoid hazards and pursue event resources at their normal decision cadence.
+- One seeded Classic encounter can run at a time. World warnings, event bodies and temporary targets clear on expiry and round end. Sandbox can trigger any event, spawn a loader or buffalo, mount nearby and dismount while continuing to build, edit and tune gravity.
+- See the registry in `src/game/core/powers.ts` for durations and cooldowns. Chaos uses a 35-point burst budget that refills at 5 points per second. World events begin after 19 s in Classic rounds of 90 s or longer, with 12–22 s between encounters, a 30 s repeat cooldown, and limited Rookie encounter selection.
+- Limitations include static decorative building shells in Classic and bounded workshop destruction. The helpers use the same repair, supply and claim rules with a local target search. The resident auto rickshaw remains a street asset. Driveable rides are the loader and buffalo.
+- Next checkpoint adds challenge rules, daily seeds, local progression, character customization and result cards.
+- `npm test` passed 62 tests. Typecheck and production build passed. Eight browser regressions passed against the preview. The new procession and ride scenario passed after correcting boarding to use the parked position. Inspected the procession and mounted-buffalo captures.

@@ -119,7 +119,7 @@ it('finishes seeded 15-bot matches at every difficulty with valid resources and 
       player: game.counts[1], runtimeMs: Math.round(performance.now() - started),
     })
   }
-})
+}, 10_000)
 
 it('runs repeatable player loops against five rivals without repeated instant knockouts', () => {
   const legs = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const

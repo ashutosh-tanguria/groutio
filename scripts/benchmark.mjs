@@ -22,8 +22,11 @@ try {
       await page.waitForTimeout(800)
       const event = page.getByLabel('World event', { exact: true })
       if (await event.locator(`option[value="${kind}"]`).count()) {
+        await page.getByText('World events & rides', { exact: true }).click()
         await event.selectOption(kind)
         await page.getByRole('button', { name: 'Trigger event' }).click()
+        await page.getByLabel('Active world event').locator('span').filter({ hasNotText: 'Incoming' }).waitFor()
+        await page.getByText('World events & rides', { exact: true }).click()
       } else if (kind !== 'sandbox') {
         await page.getByLabel('Sandbox power').selectOption(kind)
         await page.getByRole('button', { name: 'Activate', exact: true }).click()

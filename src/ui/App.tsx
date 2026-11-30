@@ -4,6 +4,7 @@ import { DEFAULT_CLASSIC, RIVAL_COUNTS, ROUND_LENGTHS, tools, type ClassicOption
 import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool } from '../game/core/sandbox'
 import { Entrants, MatchLadder, MatchResults, MatchTimer } from './MatchHud'
 import { difficulties, difficultyKeys, type Difficulty } from '../game/core/rivalProfiles'
+import { WorldHud } from './WorldHud'
 import { ChaosHud } from './ChaosHud'
 import { WorkshopHud, WorkshopSettings } from './WorkshopHud'
 
@@ -26,7 +27,7 @@ const initial: Score = {
   exposed: false, respawn: 0, shield: false, xp: 0, tier: 0, combo: 0, captured: 0, cuts: 0, bestCombo: 0,
 }
 
-function TouchControls({ session, dash, workshop }: { session: Session; dash: number; workshop?: SandboxTool }) {
+function TouchControls({ session, dash, workshop, rocket }: { session: Session; dash: number; workshop?: SandboxTool; rocket: boolean }) {
   const stick = useRef<number | null>(null)
   const spray = useRef<number | null>(null)
   const [thumb, setThumb] = useState({ x: 0, y: 0 })
@@ -63,7 +64,14 @@ function TouchControls({ session, dash, workshop }: { session: Session; dash: nu
       <span className="touch-label">MOVE / AIM</span>
     </div>
     <div className="touch-actions">
-      <button className="touch-dash" aria-label="Dash" disabled={dash > 0} onClick={() => session.controls.requestDash()}><Icon name="bolt" /></button>
+      <button className="touch-dash" aria-label={rocket ? 'Hold to climb' : 'Dash'} disabled={!rocket && dash > 0}
+        onPointerDown={event => {
+          if (!rocket) return
+          event.currentTarget.setPointerCapture(event.pointerId)
+          session.controls.touchLift = true
+        }}
+        onLostPointerCapture={() => { session.controls.touchLift = false }}
+        onClick={() => { if (!rocket) session.controls.requestDash() }}><Icon name="bolt" /></button>
       <button className="touch-spray" aria-label={workshop && workshop !== 'grout' ? 'Use workshop tool' : 'Hold to spray'}
         onPointerDown={event => {
           if (spray.current !== null) return
@@ -280,10 +288,11 @@ export function App() {
           {score.combo > 1 && <span className="combo">×{score.combo} combo</span>}
         </div>}
       </>}
+      {mode === 'game' && session.current && <WorldHud score={score} session={session.current} />}
       {mode === 'game' && score.chaos && !score.countdown && <ChaosHud chaos={score.chaos} sandbox={!!workshop}
         activate={power => { session.current?.controls.requestPower(power); host.current?.focus() }} />}
       <div role="status" className="toast">{notice}</div>
-      {mode === 'game' && session.current && <TouchControls session={session.current} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
+      {mode === 'game' && session.current && <TouchControls session={session.current} rocket={score.chaos?.active === 'rocket'} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
     </>}
     <dialog ref={dialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="pause-title">
       {mode === 'paused' && <>

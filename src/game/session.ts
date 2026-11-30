@@ -1,3 +1,4 @@
+import { worldEvents, type WorldEventId } from './core/worldEvents'
 import { powers, type PowerId } from './core/powers'
 import { GameAudio } from './audio'
 import { DEFAULT_CLASSIC, tools, type ClassicOptions, type Phase, type Standing } from './core/classic'
@@ -25,6 +26,8 @@ export interface Score {
   captured: number
   cuts: number
   bestCombo: number
+  world?: { id: WorldEventId; warning: number; health: number; seconds: number }
+  ride?: 'loader' | 'buffalo'
   chaos?: { meter: number; offer: PowerId[]; active?: PowerId; remaining: number; cooldown: number }
   workshop?: { unlimited: boolean; built: number; broken: number; undo: number; turn: number }
 }
@@ -115,12 +118,16 @@ export class Session {
   private report() {
     const actor = this.game.workers[0]
     const world = this.game.sandbox
+    const encounter = this.game.world.encounter
     this.score({
       phase: this.game.phase, standings: world ? [] : this.game.standings(), remaining: this.game.remaining, countdown: this.game.countdown,
       supply: actor.supply, repairs: actor.repairs, dash: actor.dash, exposed: actor.path.length > 0,
       respawn: actor.respawnAt ? Math.max(0, actor.respawnAt - this.game.time) : 0,
       shield: actor.shieldUntil > this.game.time, xp: actor.xp, tier: actor.tier, combo: actor.combo,
       captured: actor.captured, cuts: actor.cuts, bestCombo: actor.bestCombo,
+      world: encounter && { id: encounter.id, warning: Math.max(0, encounter.starts - this.game.time), health: encounter.health,
+        seconds: Math.max(0, encounter.ends - this.game.time) },
+      ride: this.game.parkedRide?.id,
       chaos: (this.game.classic || world) ? { meter: actor.chaos.meter, offer: actor.chaos.offer,
         active: actor.chaos.active?.id, remaining: Math.max(0, (actor.chaos.active?.ends ?? 0) - this.game.time),
         cooldown: Math.max(0, actor.chaos.cooldownUntil - this.game.time) } : undefined,
@@ -143,9 +150,17 @@ export class Session {
         this.audio.play('hit')
         announce('Arre wah! Rival trail cut.', 3)
       }
+      if (event.kind === 'world-impact' && event.world === 'baraat') this.audio.play('festival')
+      if (event.kind === 'world' && event.world === 'stampede') this.audio.play('buffalo')
+      if (event.kind === 'power-step' && event.power === 'loader' && event.team === 1) this.audio.play('engine')
+      if (event.kind === 'power-step' && event.power === 'buffalo' && event.team === 1) this.audio.play('buffalo')
       if (event.team !== 1) continue
       this.audio.play(event.kind)
-      if (event.kind === 'power' && event.power) {
+      if (event.kind === 'world' && event.world) {
+        announce(worldEvents[event.world].line, 6)
+      } else if (event.kind === 'world-action' && event.world) {
+        announce(event.world === 'boss' ? 'Thekedaar on chai break!' : 'Jugaad successful!', 6)
+      } else if (event.kind === 'power' && event.power) {
         announce(`${powers[event.power].name} · THEKEDAAR MODE!`, 5)
       } else if (event.kind === 'power-end' && event.power) {
         announce(`${powers[event.power].name} ended`, 5)

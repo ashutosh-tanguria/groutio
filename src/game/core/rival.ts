@@ -20,6 +20,8 @@ export class ClassicRival {
   private readonly distance = new Int16Array(CELLS)
   private readonly queue = new Int16Array(CELLS)
   private readonly danger = new Uint8Array(CELLS)
+  private power?: number
+  private escape?: number
   private route: number[] = []
   private aim = -1
   private thinkAt: number
@@ -55,7 +57,14 @@ export class ClassicRival {
     const length = Math.max(.11, Math.hypot(dx, dz))
     const aimX = this.aim < 0 ? dx : cellX(this.aim) - actor.x
     const aimZ = this.aim < 0 ? dz : cellZ(this.aim) - actor.z
-    return { moveX: dx / length, moveZ: dz / length, aimX, aimZ, spray: this.aim >= 0 && actor.supply > 4, dash: false }
+    const power = this.power
+    this.power = undefined
+    const escape = this.escape
+    if (escape !== undefined) {
+      const evasion = game.steer(actor, cellX(escape), cellZ(escape), false, .12)
+      return { ...evasion, dash: this.settings.tactics && actor.dash === 0 && Math.hypot(evasion.moveX, evasion.moveZ) > .3 }
+    }
+    return { power, lift: actor.chaos.active?.id === 'rocket' && (game.time - actor.chaos.active.started) % 2.4 < .9, moveX: dx / length, moveZ: dz / length, aimX, aimZ, spray: this.aim >= 0 && actor.supply > 4, dash: false }
   }
 
   private plan(game: Simulation, actor: Worker) {
@@ -64,6 +73,30 @@ export class ClassicRival {
     this.blockedFor = this.route.length && !actor.moving ? this.blockedFor + cadence : 0
     const current = cellAt(actor.x, actor.z)
     const home = game.owner[current] === actor.id
+    this.escape = undefined
+    if (game.botPowers && this.settings.tactics && game.powerThreat(actor, actor.x, actor.z)) {
+      const safe = neighbors[current]?.find(cell => game.passable(cell) && !game.powerThreat(actor, cellX(cell), cellZ(cell)))
+      if (safe !== undefined) this.escape = safe
+    }
+    if (game.botPowers && game.time > 12 && game.remaining > 5 && actor.shieldUntil <= game.time && !actor.path.length && actor.chaos.offer.length) {
+      const preferred = this.profile.refill >= 30 ? ['magnet', 'trowel', 'void']
+        : this.profile.defend >= 3 ? ['rain', 'reverse', 'clone'] : ['wave', 'buffalo', 'giant', 'loader']
+      const index = actor.chaos.offer.findIndex(id => preferred.includes(id))
+      this.power = index < 0 ? Math.floor(this.random() * actor.chaos.offer.length) : index
+    }
+    const encounter = game.world.encounter
+    const resource = encounter?.drops.find(drop => !drop.collected) ?? encounter?.target
+    if (this.settings.tactics && !actor.path.length && resource && actor.supply < 75) {
+      const cell = cellAt(resource.x, resource.z)
+      if (game.passable(cell)) {
+        this.search(game, actor, current, 7, true)
+        if (this.distance[cell] >= 0) {
+          this.aim = encounter?.target === resource ? cell : -1
+          this.setRoute(game, 'refill', this.routeTo(cell))
+          return
+        }
+      }
+    }
     this.scanDanger(game, actor)
     const { aim, intercept } = this.attack(game, actor, current, home)
     this.aim = aim >= 0 ? aim : this.repair(game, actor, home)

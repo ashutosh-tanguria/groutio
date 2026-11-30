@@ -4,6 +4,15 @@ export const powers = {
   giant: { name: 'Groutzilla', hint: 'Smash barricades with heavy steps', seconds: 8, cooldown: 15, rarity: 'Rare', color: 0xffa34e, radius: 0 },
   wave: { name: 'Grout Tsunami', hint: 'Aim a wave down the street', seconds: 2.2, cooldown: 16, rarity: 'Rare', color: 0x46e8df, radius: 9 },
   loader: { name: 'JCB Rampage', hint: 'Steer to drive, dash to brake, spray to work the bucket', seconds: 10, cooldown: 16, rarity: 'Rare', color: 0xffcf4c, radius: 0 },
+  rocket: { name: 'Rocket Mistri', hint: 'Hold Dash to climb, release to land. Spray below', seconds: 8, cooldown: 14, rarity: 'Rare', color: 0xff8f58, radius: 2 },
+  buffalo: { name: 'Bhains Express', hint: 'Stampede with limited turning. Dash to brake', seconds: 8, cooldown: 13, rarity: 'Rare', color: 0x9c81e6, radius: 0 },
+  reverse: { name: 'Reverse Grout', hint: 'Temporarily neutralize nearby rival turf', seconds: 5, cooldown: 15, rarity: 'Rare', color: 0xdc8af5, radius: 3.4 },
+  void: { name: 'Grout Black Hole', hint: 'Pull loose objects and supplies together', seconds: 7, cooldown: 14, rarity: 'Rare', color: 0x9475ee, radius: 4.8 },
+  clone: { name: 'Grout Clone', hint: 'A helper repairs and expands within reach', seconds: 8, cooldown: 14, rarity: 'Standard', color: 0x7ceae1, radius: 5 },
+  magnet: { name: 'Grout Magnet', hint: 'Pull up to four supply bags into range', seconds: 7, cooldown: 12, rarity: 'Standard', color: 0xff737d, radius: 5.5 },
+  trowel: { name: 'Super Trowel', hint: 'Hold Spray to repair a wide area', seconds: 7, cooldown: 12, rarity: 'Standard', color: 0xffe184, radius: 3.8 },
+  rain: { name: 'Monsoon', hint: 'Rain washes contested grout and drains exposed trails', seconds: 6, cooldown: 14, rarity: 'Rare', color: 0x67aff8, radius: 4.4 },
+  nano: { name: 'Nano Grout', hint: 'Squeeze through narrow gaps and stretch your supply', seconds: 10, cooldown: 12, rarity: 'Standard', color: 0xaee761, radius: 1.8 },
 } as const
 
 export type PowerId = keyof typeof powers
@@ -23,6 +32,9 @@ export interface ActivePower {
   speed: number
   action: number
   affected: number
+  temporary: Map<number, number>
+  helperX: number
+  helperZ: number
 }
 
 export const WAVE_WARNING = .65
@@ -43,6 +55,7 @@ export class Chaos {
   earned = 0
   cooldownUntil = 0
   offer: PowerId[] = []
+  allowed: readonly PowerId[] = powerIds
   active?: ActivePower
   readonly used = new Set<PowerId>()
   private burst = 0
@@ -66,7 +79,7 @@ export class Chaos {
     this.earned += gain
     this.meter += gain
     if (this.meter >= 100) {
-      const choices = [...powerIds]
+      const choices = [...this.allowed]
       for (let i = choices.length - 1; i > 0; i--) {
         const j = Math.floor(this.#random() * (i + 1))
         ;[choices[i], choices[j]] = [choices[j], choices[i]]
@@ -77,12 +90,12 @@ export class Chaos {
   }
 
   start(id: PowerId, time: number, x: number, z: number, dx: number, dz: number, workshop: boolean) {
-    if (this.active || time < this.cooldownUntil || !workshop && !this.offer.includes(id)) return false
+    if (!this.allowed.includes(id) || this.active || time < this.cooldownUntil || !workshop && !this.offer.includes(id)) return false
     this.meter = 0
     this.offer = []
     this.used.add(id)
     this.active = { id, started: time, ends: time + powers[id].seconds, x, z, dx, dz, hit: new Set(),
-      next: time, angle: Math.atan2(dz, dx), speed: 0, action: 0, affected: 0 }
+      next: time, angle: Math.atan2(dz, dx), speed: 0, action: 0, affected: 0, temporary: new Map(), helperX: x, helperZ: z }
     return true
   }
 

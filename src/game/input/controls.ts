@@ -17,6 +17,9 @@ export class Controls {
   private aiming = false
   private mousePointer: number | null = null
   private dash = false
+  touchLift = false
+  private worldEvent?: Command['worldEvent']
+  private ride?: Command['ride']
   private power?: number | PowerId
   private workshopUse = false
   private workshopUndo = false
@@ -84,6 +87,9 @@ export class Controls {
       ax = this.target.x - player.x
       az = this.target.z - player.z
     }
+    const worldEvent = this.worldEvent
+    const ride = this.ride
+    this.worldEvent = this.ride = undefined
     const power = this.power
     this.power = undefined
     const dash = this.dash
@@ -96,9 +102,12 @@ export class Controls {
     this.workshopPoint = null
     return {
       moveX: this.movement.x, moveZ: this.movement.y, aimX: ax, aimZ: az,
-      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash, workshop, power,
+      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash, workshop, power, worldEvent, ride, lift: this.pressed.has('Space') || this.touchLift,
     }
   }
+
+  requestEvent(event: NonNullable<Command['worldEvent']>) { this.worldEvent = event }
+  requestRide(ride: NonNullable<Command['ride']>) { this.ride = ride }
 
   requestPower(power: number | PowerId) { this.power = power }
 
@@ -111,7 +120,8 @@ export class Controls {
   rotateWorkshop() { this.workshopTurn = (this.workshopTurn + 1) % 4 }
 
   reset() {
-    this.power = undefined
+    this.power = this.worldEvent = this.ride = undefined
+    this.touchLift = false
     this.stick.set(0, 0)
     this.pressed.clear()
     this.mousePointer = null

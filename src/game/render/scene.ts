@@ -6,6 +6,7 @@ import { crews, tools } from '../core/classic'
 import type { CameraView } from '../core/sandbox'
 import type { Mode } from '../session'
 import { buildNeighborhood } from './neighborhood'
+import { WorldView } from './worldView'
 import { PowerView } from './powerView'
 import { WorkshopView } from './workshop'
 
@@ -99,7 +100,8 @@ class Character {
     this.scale = time ? T.MathUtils.damp(this.scale, scale, 12, delta) : scale
     this.rig.scale.setScalar(this.scale)
     this.rig.visible = actor.chaos.active?.id !== 'loader'
-    this.rig.position.set(x, y + .035, z)
+    const riding = actor.chaos.active?.id === 'buffalo'
+    this.rig.position.set(x, y + (riding ? .75 : .035), z)
     this.ring.position.set(x, y + .12, z)
     this.shadow.position.set(x + .12, y + .103, z + .10)
     this.ring.scale.setScalar(shield ? 1.23 + Math.sin(time * 8) * .09 : 1)
@@ -140,6 +142,7 @@ export class GameScene {
   private view: CameraView = 'isometric'
   private readonly powerViews = Array.from({ length: crews.length }, () => new PowerView(this.scene))
   private readonly workshop: WorkshopView
+  private readonly world: WorldView
   private readonly dummy = new T.Object3D()
   private readonly ray = new T.Raycaster()
   private readonly ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
@@ -202,6 +205,7 @@ export class GameScene {
     this.scene.add(sun, sun.target)
     this.ambiance = buildNeighborhood(this.scene)
     this.workshop = new WorkshopView(this.scene)
+    this.world = new WorldView(this.scene)
 
     this.tiles = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1),
       new T.MeshStandardMaterial({ roughness: .88 }), CELLS)
@@ -348,7 +352,7 @@ export class GameScene {
     this.bump = T.MathUtils.damp(this.bump, 0, 5, delta)
     const dx = preview ? 12 + (this.aspect > 1.2 ? -4.8 : 0) : results ? 15 : free ? this.freeFocus.x : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
     const dz = preview ? 11.9 + (this.aspect < .85 ? 5 : 0) : results ? 13 : free ? this.freeFocus.z : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
-    const dy = view === 'third-person' ? actor.y + .55 : 0
+    const dy = view === 'third-person' ? actor.y + .55 : actor.chaos.active?.id === 'rocket' ? actor.y * .38 : 0
     if (!this.initialized || this.motion) {
       this.focus.set(dx, dy, dz)
       this.span = desiredSpan
@@ -377,6 +381,7 @@ export class GameScene {
     const active = mode === 'game' && game.phase !== 'countdown'
     this.updateAim(game, active && !game.sandbox && !actor.respawnAt)
     const workshopChanged = this.workshop.render(game.sandbox, active, this.motion)
+    this.world.render(game, this.motion)
     this.updateParticles(game, active || results ? worldDelta : 0)
     this.ambiance(visualTime)
     for (const [cell, bag] of this.bags) {
@@ -398,10 +403,11 @@ export class GameScene {
   }
 
   onEvent(event: GameEvent) {
-    if (event.kind === 'break' || event.kind === 'rebuild') this.renderer.shadowMap.needsUpdate = true
+    if (event.kind === 'break' || event.kind === 'rebuild' || event.world === 'quake') this.renderer.shadowMap.needsUpdate = true
     if (this.motion || ['empty', 'countdown', 'start', 'finish'].includes(event.kind)) return
     const capture = event.kind === 'capture'
     const power = event.kind === 'power' || event.kind === 'power-step'
+    if (event.kind === 'world-impact' && event.world === 'quake') this.bump = .37
     if (power && event.team === 1) this.bump = event.power === 'giant' ? .3 : .18
     const count = power ? 12 : capture ? Math.min(40, 13 + (event.value ?? 0)) : event.kind === 'repair' ? 16
       : event.kind === 'paint' ? 3 : event.kind === 'break' || event.kind === 'smash' ? 18 : 8
