@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { worldEvents, type EventBody } from '../core/worldEvents'
 import type { Simulation } from '../core/simulation'
+import { TURF_COURSE } from '../core/challenges'
+import { secrets } from '../core/secrets'
 import { cellAt } from '../core/map'
 import { block, buffaloModel, loaderModel, workerModel } from './powerView'
 
@@ -55,6 +57,14 @@ export class WorldView {
   private readonly parkedLoader = loaderModel().model
   private readonly parkedBuffalo = buffaloModel().model
   private readonly gates = new T.Group()
+  private readonly challenge = new T.Group()
+  private readonly target = new T.Mesh(ring, new T.MeshBasicMaterial({ side: T.DoubleSide, color: 0xffd453 }))
+  private readonly rising = new T.Mesh(new T.PlaneGeometry(26, 21), new T.MeshBasicMaterial({
+    side: T.DoubleSide, color: 0x5ac3b8, transparent: true, opacity: .27, depthWrite: false,
+  }))
+  private readonly cart = autoModel(false)
+  private readonly secretMarker = new T.Mesh(ring, new T.MeshBasicMaterial({ side: T.DoubleSide, color: 0xefb945 }))
+  private readonly boundary = new T.Group()
 
   constructor(scene: T.Scene) {
     block(this.repair, butter, 0, .13, 0, .88, .14, .88)
@@ -66,12 +76,39 @@ export class WorldView {
         block(this.gates, butter, x, .46, z, .91, .09, .23)
       }
     }
+    this.target.rotation.x = this.rising.rotation.x = this.secretMarker.rotation.x = -Math.PI / 2
+    this.rising.position.set(15, 0, 13.5)
+    const { left, right, top, bottom } = TURF_COURSE
+    for (const z of [top, bottom + 1]) block(this.boundary, butter, (left + right + 1) / 2, .09, z, right - left + 1, .18, .10)
+    for (const x of [left, right + 1]) block(this.boundary, butter, x, .09, (top + bottom + 1) / 2, .10, .18, bottom - top + 1)
+    this.challenge.add(this.target, this.rising, this.cart, this.boundary)
     this.marker.rotation.x = this.strike.rotation.x = -Math.PI / 2
-    scene.add(this.marker, this.strike, this.repair, this.gates, this.parkedLoader, this.parkedBuffalo,
+    scene.add(this.marker, this.strike, this.repair, this.gates, this.parkedLoader, this.parkedBuffalo, this.challenge, this.secretMarker,
       ...this.drops, ...Object.values(this.bodies).flat())
   }
 
   render(game: Simulation, motion: boolean) {
+    const run = game.challenge
+    this.challenge.visible = !!run
+    this.target.visible = !!run?.goal
+    this.rising.visible = !!run?.floor
+    if (run?.floor) this.rising.position.y = run.floor
+    this.boundary.visible = run?.id === 'turf'
+    this.cart.visible = run?.id === 'chai'
+    if (run?.goal) {
+      const { x, z } = run.goal
+      this.target.position.set(x, run.id === 'parkour' ? .69 : .18, z)
+      this.target.scale.setScalar(run.id === 'chai' ? 1 : .66)
+      this.cart.position.set(x, 0, z)
+    }
+    const nearby = game.nearSecret
+    this.secretMarker.visible = !!nearby
+    if (nearby) {
+      const secret = secrets[nearby]
+      this.secretMarker.material.color.setHex(secret.color)
+      this.secretMarker.position.set(secret.x, .17, secret.z)
+      this.secretMarker.scale.setScalar(.62)
+    }
     const e = game.world.encounter
     const parked = game.parkedRide
     this.gates.visible = game.isNarrow(cellAt(3.5, 22.5))

@@ -1,6 +1,7 @@
 import type { GameEvent } from './core/simulation'
 
 const cues = {
+  secret: [[392, 604, .14, .11], [660, 1045, .22, .10, .10]],
   world: [[277, 420, .25, .13], [420, 552, .21, .09, .12]],
   'world-impact': [[145, 54, .25, .12]],
   'world-action': [[449, 730, .19, .13], [740, 985, .24, .09, .09]],

@@ -11,7 +11,7 @@ Updated 30 November 2026.
 | 3B Classic rivals | Verified in Chromium | Eight personalities, three difficulties, safer respawns and seeded match coverage. |
 | 4A Chaos and signature powers | Verified in Chromium | Chaos meter, Groutzilla, Grout Tsunami and JCB Rampage. |
 | 4B Powers and events | Verified in Chromium | Twelve powers, ten world events, bot counterplay and Sandbox interactions. |
-| 4C Challenges and progression | Planned | Challenges, records, cosmetics, achievements and result cards. |
+| 4C Challenges and progression | Browser-verified flows | Twelve challenges, daily rotation, local career, wardrobe and result cards. See the Phase 4 matrix for remaining checks. |
 | 5–7 Polish, mobile and launch | Planned | Game feel, mobile performance and PWA, share cards and optional recording. |
 
 ## Classic rules and implementation
@@ -73,3 +73,29 @@ Forced SwiftShader samples averaged 1.6 FPS on desktop and 6.4 FPS in touch port
 - Limitations include static decorative building shells in Classic and bounded workshop destruction. The helpers use the same repair, supply and claim rules with a local target search. The resident auto rickshaw remains a street asset. Driveable rides are the loader and buffalo.
 - Next checkpoint adds challenge rules, daily seeds, local progression, character customization and result cards.
 - `npm test` passed 62 tests. Typecheck and production build passed. Eight browser regressions passed against the preview. The new procession and ride scenario passed after correcting boarding to use the parked position. Inspected the procession and mounted-buffalo captures.
+
+## Phase 4C Challenges and career
+
+- Twelve scenario rules reuse Classic and Sandbox. The fixed clock gates objectives, hazards, timers and replay. Daily rotation uses version 1 and UTC midnight. Local career saves rank, equipped cosmetic, secret discoveries, achievements, run totals plus challenge and daily records.
+- The wardrobe has twelve compatible variants and a live orbit preview. Settings control volume, reduced motion and shake. Classic and challenge results export square 1080 × 1080 and portrait 1080 × 1500 PNGs. A 64-event highlight window provides hooks for Phase 7.
+- `npm run typecheck`, `npm test` (89 tests), `npm run build` and `npx playwright test -c playwright.preview.config.ts` (11 Chromium scenarios) passed. Verified production preview, legacy Practice, Classic and Sandbox, two-touch operation, rotation, power/event controls, challenge failure/retry, UTC rollover, saved cosmetics and PNG downloads.
+- Inspected the [Phase 4 screenshots](verification/phase-4.jpg) and captured a short procession and wave sequence in `test-results/phase4-layout/procession-wave.webm`. See the [implementation matrix](PHASE_4.md) for verification depth and known limits.
+- Start Phase 5 from the Phase 4C commit titled `Add challenges, daily rotation and local career`. First task is human playtesting of the three signature powers, Protect the Chai, Grout Parkour and the boss. Record time to first action, charge pace, clear rates and motion readability, then tune feedback and balance.
+
+## Phase 4 production measurements
+
+Chromium 159.0.8154.6 with Intel UHD TGL GT2 via ANGLE/Vulkan. Samples span 5 seconds, except the 2.1-second wave windows. Desktop used 1280 × 720. Touch portrait used 390 × 844 and the same GPU. The loader demolition used the touch stick at 1280 × 720 and broke one workshop wall.
+
+| Scenario | Average FPS | p95 frame time |
+|---|---:|---:|
+| Classic, 15 Expert rivals | 60.0 | 16.8 ms |
+| Classic, 15 Expert rivals with two concurrent powers | 60.0 | 16.8 ms |
+| Groutzilla / Tsunami / loader wall demolition | 60.0 each | 16.7–16.8 ms |
+| Buffalo stampede / wedding / wedding with wave | 60.0 each | 16.7–16.8 ms |
+| Angry Thekedaar | 59.2 | 16.8 ms |
+| Sandbox after 25 seconds / Sandbox touch portrait | 60.0 each | 16.7–16.8 ms |
+| Challenge after four restarts, desktop / touch portrait | 60.0 each | 16.7 ms |
+
+Run the preview on port 4179, then use `node scripts/benchmark.mjs classic classic-chaos giant wave loader stampede baraat boss baraat+wave sandbox:extended sandbox:touch challenge challenge:touch`.
+
+The scripted Classic loop banked turf about three seconds after the countdown. Sandbox tools respond immediately from entry. Classic schedules the first encounter after 19 seconds, plus its warning. Physical devices, other browser engines, native file sharing, and human enjoyment remain unverified.

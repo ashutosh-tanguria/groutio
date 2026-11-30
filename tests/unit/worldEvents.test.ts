@@ -109,3 +109,18 @@ it('runs rocket altitude control and lands after expiry', () => {
   run(game, 8)
   expect(game.workers[0].y).toBe(0)
 })
+
+it('allows a worker to escape a moving obstacle that has already reached them', () => {
+  const game = new Simulation(2, undefined, DEFAULT_SANDBOX)
+  game.step({ ...idle, worldEvent: 'traffic' })
+  run(game, 2)
+  const actor = game.workers[0]
+  const origin = actor.x
+  const [body] = game.world.encounter!.bodies
+  Object.assign(body, { x: origin, z: actor.z })
+  game.world.encounter!.bodies.splice(1)
+  expect(game.world.blocks(actor.x, actor.z, actor.radius, game.time)).toBe(true)
+  run(game, .3, { ...idle, moveX: 1 })
+  expect(actor.x).toBeGreaterThan(origin + 1)
+  expect(game.world.blocks(actor.x, actor.z, actor.radius, game.time)).toBe(false)
+})

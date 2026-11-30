@@ -8,6 +8,8 @@ import { difficultyKeys, type Difficulty } from './rivalProfiles'
 import { Sandbox, type SandboxOptions, type SandboxTool, type WorkshopEvent } from './sandbox'
 import { Chaos, drive, powers, wavePosition, WAVE_HALF_WIDTH, WAVE_WARNING, type ActivePower, type PowerId } from './powers'
 import { WorldDirector, type WorldEventId } from './worldEvents'
+import { ChallengeRun, TURF_COURSE, type ChallengeOptions } from './challenges'
+import { secretIds, secrets, type SecretId } from './secrets'
 import { Territory } from './territory'
 
 export { STEP } from './classic'
@@ -26,6 +28,8 @@ export interface Command {
   dash: boolean
   power?: number | PowerId
   lift?: boolean
+  interact?: boolean
+  finishChallenge?: boolean
   worldEvent?: WorldEventId
   ride?: 'loader' | 'buffalo' | 'exit'
   workshop?: { tool: SandboxTool; turn: number; use: boolean; target?: { x: number; z: number }; undo: boolean }
@@ -80,7 +84,7 @@ export interface Worker {
 
 export interface GameEvent {
   kind: 'paint' | 'repair' | 'refill' | 'dash' | 'empty' | 'capture' | 'cut' | 'respawn'
-    | 'world' | 'world-impact' | 'world-action' | 'power' | 'power-end' | 'power-step' | 'upgrade' | 'pickup' | 'break' | 'rebuild' | 'countdown' | 'start' | 'finish' | WorkshopEvent
+    | 'secret' | 'world' | 'world-impact' | 'world-action' | 'power' | 'power-end' | 'power-step' | 'upgrade' | 'pickup' | 'break' | 'rebuild' | 'countdown' | 'start' | 'finish' | WorkshopEvent
   x: number
   z: number
   team: number
@@ -88,6 +92,7 @@ export interface GameEvent {
   other?: number
   power?: PowerId
   world?: WorldEventId
+  secret?: SecretId
 }
 
 const worker = (id: number, x: number, z: number, random: () => number): Worker => ({
@@ -113,6 +118,15 @@ export class Simulation {
   readonly difficulty: Difficulty
   readonly sandbox?: Sandbox
   readonly world: WorldDirector
+  readonly secretsFound = new Set<SecretId>()
+  readonly potholesFilled = new Set<number>()
+  readonly powerHits = new Set<PowerId | 'stampede' | 'baraat' | 'golden'>()
+  peakTerritory = 0
+  peakLead = 0
+  peakDeficit = 0
+  leadSince = 0
+  private leading = false
+  readonly challenge?: ChallengeRun
   readonly botPowers: boolean
   parkedRide?: { id: 'loader' | 'buffalo'; x: number; z: number }
   private readonly narrow = new Uint8Array(CELLS)
@@ -130,7 +144,7 @@ export class Simulation {
   private lastPlayerBotCut = -Infinity
   private playerRecovery = SPAWN_SHIELD
 
-  constructor(seed = 93103, options?: ClassicOptions, workshop?: SandboxOptions) {
+  constructor(seed = 93103, options?: ClassicOptions, workshop?: SandboxOptions, challenge?: ChallengeOptions) {
     const bots = options ? Math.round(Math.min(crews.length - 1, Math.max(0, finite(options.bots))))
       : workshop ? 3 : 1
     this.classic = !!options
@@ -138,7 +152,7 @@ export class Simulation {
     this.difficulty = difficulty && difficultyKeys.includes(difficulty) ? difficulty : 'standard'
     this.phase = options ? 'countdown' : workshop ? 'sandbox' : 'practice'
     this.duration = options ? Math.round(Math.min(300, Math.max(1, finite(options.seconds))) / STEP) : 0
-    this.territory = new Territory(bots + 1)
+    this.territory = new Territory(bots + 1, challenge?.challenge === 'turf' ? TURF_COURSE : undefined)
     this.previousCounts = new Uint16Array(bots + 2)
     this.randomState = seed >>> 0
     this.powerSeed = (seed ^ 0x6b18b1d) >>> 0
@@ -159,6 +173,10 @@ export class Simulation {
         this.territory.claim(cell, actor.id, 0, options ? SPAWN_SHIELD : PROTECTION, -1)
       }
       actor.shieldUntil = options ? SPAWN_SHIELD : 0
+    }
+    if (challenge) {
+      this.challenge = new ChallengeRun(challenge)
+      this.challenge.setup(this)
     }
   }
 
@@ -202,8 +220,12 @@ export class Simulation {
     this.time = ++this.ticks * STEP
     this.previousCounts.set(this.counts)
     this.territory.expirePressure(this.time)
-    if (this.sandbox && command.worldEvent) this.world.start(this, command.worldEvent, this.workers[0])
-    this.updateWorker(this.workers[0], command, PLAYER_SPEED)
+    if (this.sandbox && !this.challenge && command.worldEvent) this.world.start(this, command.worldEvent, this.workers[0])
+    const player = this.workers[0]
+    const beforeBreaks = this.sandbox?.broken ?? 0
+    this.updateWorker(player, command, PLAYER_SPEED)
+    player.destroyed += (this.sandbox?.broken ?? 0) - beforeBreaks
+    if (command.interact && this.nearSecret) this.discover(this.nearSecret)
     for (let i = 1; i < this.workers.length; i++) {
       const actor = this.workers[i]
       if (this.classic) {
@@ -219,16 +241,30 @@ export class Simulation {
       if (this.counts[actor.id] !== this.previousCounts[actor.id]) actor.reachedAt = this.ticks
       if (this.classic && !this.counts[actor.id] && !actor.respawnAt) this.knockOut(actor)
     }
-    if (this.classic && this.ticks >= this.duration) {
-      this.phase = 'results'
-      this.world.clear()
-      for (const actor of this.workers) {
-        this.endPower(actor)
-        this.territory.clearTrail(actor.path)
-        actor.moving = actor.spraying = false
-      }
-      this.emit('finish', this.workers[0])
+    if (this.classic) {
+      this.peakTerritory = Math.max(this.peakTerritory, this.percent(1))
+      let bestRival = 0
+      for (let team = 2; team < this.counts.length; team++) bestRival = Math.max(bestRival, this.counts[team])
+      const lead = this.counts[1] - bestRival
+      this.peakLead = Math.max(this.peakLead, lead)
+      this.peakDeficit = Math.max(this.peakDeficit, -lead)
+      if (lead > 0 && !this.leading) this.leadSince = this.time
+      this.leading = lead > 0
     }
+    this.challenge?.update(this, command)
+    if (!this.challenge && this.classic && this.ticks >= this.duration) this.finishRound()
+  }
+
+  finishRound() {
+    if (this.phase === 'results') return
+    this.phase = 'results'
+    this.world.clear()
+    for (const actor of this.workers) {
+      this.endPower(actor)
+      this.territory.clearTrail(actor.path)
+      actor.moving = actor.spraying = false
+    }
+    this.emit('finish', this.workers[0])
   }
 
   percent(team: number) {
@@ -289,7 +325,7 @@ export class Simulation {
     if (command.ride === 'exit' && (actor.chaos.active?.id === 'loader' || actor.chaos.active?.id === 'buffalo')) this.endPower(actor)
     let requested = command.power
     let boarding: Simulation['parkedRide']
-    if (this.sandbox && command.ride && command.ride !== 'exit') {
+    if (this.sandbox && !this.challenge && command.ride && command.ride !== 'exit') {
       const parked = this.parkedRide
       if (parked?.id === command.ride && Math.hypot(parked.x - actor.x, parked.z - actor.z) < 2.15) {
         if (this.fitsAt(actor, parked.x, parked.z, .48)) {
@@ -367,7 +403,9 @@ export class Simulation {
     if (power?.id === 'wave') this.updateWave(actor, power)
     else if (power && powers[power.id].radius && power.id !== 'nano' && !flying) this.updateField(actor, power, command.spray)
     if (flying) actor.vy = command.lift || command.dash ? (actor.y < 2.2 ? 4 : 0) : -3.8
-    const solid = (x: number, z: number) => actor.y >= .85 || !this.world.blocks(x, z, actor.radius, this.time)
+    const overlap = actor.y >= .85 ? 0 : this.world.overlap(actor.x, actor.z, actor.radius, this.time)
+    const solid = (x: number, z: number) => actor.y >= .85
+      || this.world.overlap(x, z, actor.radius, this.time) <= Math.max(0, overlap - .0001)
     const canMove = (x: number, z: number) => solid(x, z) && (sandbox
       ? sandbox.walkable(x, z, actor.y, actor.radius) && (!this.narrow[cellAt(x, z)] || actor.radius <= .19)
         && (actor.y >= .65 || sandbox.contact(x, z, burst ? actor.dashX : moveX, burst ? actor.dashZ : moveZ, (burst || giant || mounted) && actor.id === 1, impact, actor.radius))
@@ -396,7 +434,7 @@ export class Simulation {
       if (sandbox.options.unlimited) actor.supply = tools[actor.tier].capacity
     }
 
-    const atDepot = actor.y < .6 && depots.some(depot => Math.hypot(depot.x - actor.x, depot.z - actor.z) < 1.15)
+    const atDepot = this.challenge?.id !== 'drop' && actor.y < .6 && depots.some(depot => Math.hypot(depot.x - actor.x, depot.z - actor.z) < 1.15)
     const capacity = tools[actor.tier].capacity
     if (this.classic) {
       for (const [bx, bz] of bags) {
@@ -416,7 +454,7 @@ export class Simulation {
     if (sandbox) {
       const edit = command.workshop
       actor.spraying = !!edit && edit.tool === 'grout' && command.spray && actor.supply >= 1
-      if (!edit) return
+      if (!edit || this.challenge?.spec.tools && !this.challenge.spec.tools.includes(edit.tool)) return
       if (edit.undo) sandbox.undo(actor, this.workers, impact)
       const target = sandbox.resolveTarget(actor, this.workers, edit.tool, edit.turn, edit.target?.x, edit.target?.z)
       sandbox.target = target
@@ -575,6 +613,10 @@ export class Simulation {
   }
 
   private repair(actor: Worker, cell: number, kind: 'repair' | 'rebuild' = 'repair') {
+    if (actor.id === 1 && kind === 'repair') {
+      const index = potholes.findIndex(([x, z]) => cellAt(x, z) === cell)
+      if (index >= 0) this.potholesFilled.add(index)
+    }
     this.damage[cell] = 0
     this.dirty.add(cell)
     actor.repairs++
@@ -660,6 +702,7 @@ export class Simulation {
     if (this.props[cell] !== 1) return
     this.props[cell] = 2
     actor.destroyed++
+    if (actor.id === 1 && actor.chaos.active) this.powerHits.add(actor.chaos.active.id)
     this.dirty.add(cell)
     this.emit('break', actor, cellX(cell), cellZ(cell))
   }
@@ -717,7 +760,7 @@ export class Simulation {
     if (this.sandbox) {
       const broken = this.sandbox.broken
       this.sandbox.hit(cell, this.workers, (kind, x, z) => this.emit(kind, actor, x, z))
-      actor.destroyed += this.sandbox.broken - broken
+      if (actor.id === 1 && this.sandbox.broken > broken && actor.chaos.active) this.powerHits.add(actor.chaos.active.id)
       this.sandbox.contact(cellX(cell), cellZ(cell), actor.aimX, actor.aimZ, true, (kind, x, z) => this.emit(kind, actor, x, z))
     } else this.breakProp(actor, cell)
   }
@@ -857,6 +900,7 @@ export class Simulation {
       if (actor) {
         actor.eventActions++
         if (world === 'boss') actor.bossWins++
+        if (team === 1 && (world === 'stampede' || world === 'baraat')) this.powerHits.add(world)
       }
     }
     this.events.push({ kind, world, x, z, team })
@@ -873,6 +917,7 @@ export class Simulation {
   worldRepair(actor: Worker, x: number, z: number, id: WorldEventId) {
     actor.repairs++
     actor.worldRepairs++
+    if (actor.id === 1 && id === 'golden') this.powerHits.add('golden')
     if (this.classic) this.gainXp(actor, id === 'golden' ? 18 : 10)
     this.worldSupply(actor, id === 'golden' ? 38 : 24)
     actor.chaos.gain(id === 'golden' ? 28 : 18, this.time, id)
@@ -901,12 +946,29 @@ export class Simulation {
     if (actor.respawnAt || actor.shieldUntil > this.time || actor.bumpedUntil > this.time || actor.dashTime > 0) return
     actor.bumpedUntil = this.time + 1.9
     actor.supply = Math.max(0, actor.supply - cost)
-    if (actor.guardHealth !== undefined) actor.guardHealth = Math.max(0, actor.guardHealth - cost)
+    if (actor.guardHealth !== undefined && this.challenge?.id !== 'chai') actor.guardHealth = Math.max(0, actor.guardHealth - cost)
     const distance = Math.max(.3, Math.hypot(actor.x - x, actor.z - z))
     actor.dashX = (actor.x - x) / distance
     actor.dashZ = (actor.z - z) / distance
     actor.dashTime = .11
     this.emit('shove', actor)
+  }
+
+  get nearSecret() {
+    const actor = this.workers[0]
+    if (!this.sandbox || this.challenge) return undefined
+    return secretIds.find(id => !this.secretsFound.has(id) && Math.hypot(actor.x - secrets[id].x, actor.z - secrets[id].z) < 1.45)
+  }
+
+  private discover(id: SecretId) {
+    const actor = this.workers[0]
+    const secret = secrets[id]
+    this.secretsFound.add(id)
+    if (id === 'moon' && this.fitsAt(actor, 25.5, 20.5, actor.radius)) {
+      actor.x = actor.prevX = 25.5
+      actor.z = actor.prevZ = 20.5
+    }
+    this.events.push({ kind: 'secret', team: 1, x: secret.x, z: secret.z, secret: id })
   }
 
   private aiCommand(): Command {

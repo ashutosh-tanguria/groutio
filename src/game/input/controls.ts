@@ -18,6 +18,8 @@ export class Controls {
   private mousePointer: number | null = null
   private dash = false
   touchLift = false
+  private interact = false
+  private finish = false
   private worldEvent?: Command['worldEvent']
   private ride?: Command['ride']
   private power?: number | PowerId
@@ -29,6 +31,9 @@ export class Controls {
   constructor(canvas: HTMLCanvasElement, active: () => boolean, workshop: () => boolean) {
     const options = { signal: this.abort.signal }
     window.addEventListener('keydown', event => {
+      if (active() && !event.repeat && event.code === 'KeyE' && !(event.target instanceof HTMLInputElement)) {
+        this.interact = true
+      }
       if (active() && !event.repeat && /^Digit[1-3]$/.test(event.code)
         && !(event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)) {
         this.power = Number(event.code.at(-1)) - 1
@@ -90,6 +95,9 @@ export class Controls {
     const worldEvent = this.worldEvent
     const ride = this.ride
     this.worldEvent = this.ride = undefined
+    const interact = this.interact
+    const finishChallenge = this.finish
+    this.interact = this.finish = false
     const power = this.power
     this.power = undefined
     const dash = this.dash
@@ -102,10 +110,12 @@ export class Controls {
     this.workshopPoint = null
     return {
       moveX: this.movement.x, moveZ: this.movement.y, aimX: ax, aimZ: az,
-      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash, workshop, power, worldEvent, ride, lift: this.pressed.has('Space') || this.touchLift,
+      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash, workshop, power, worldEvent, ride, interact, finishChallenge, lift: this.pressed.has('Space') || this.touchLift,
     }
   }
 
+  requestInteract() { this.interact = true }
+  requestFinish() { this.finish = true }
   requestEvent(event: NonNullable<Command['worldEvent']>) { this.worldEvent = event }
   requestRide(ride: NonNullable<Command['ride']>) { this.ride = ride }
 
@@ -121,7 +131,7 @@ export class Controls {
 
   reset() {
     this.power = this.worldEvent = this.ride = undefined
-    this.touchLift = false
+    this.touchLift = this.interact = this.finish = false
     this.stick.set(0, 0)
     this.pressed.clear()
     this.mousePointer = null

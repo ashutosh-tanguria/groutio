@@ -18,9 +18,22 @@ Desktop WASD/arrows, mouse aim (ray-to-ground), primary spray, Space dodge/jump 
 Grout supply is finite in Classic. Collect bags, repair holes, or return to refill station. HUD displays resource cost. XP unlocks tool tiers during a match: Chhotu Mistri → Local Mistri → Thekedaar → Grout Don → Grout Emperor. Size, range, capacity and animation evolve but cap power to preserve counterplay. Persistent cosmetic unlocks separate from match power; no pay-to-win. Values in a data file, not hardcoded throughout engine.
 
 ## Chaos and powers
-Award Chaos for risky loop closures, combos, repairs, trail cuts and skillful movement. At full meter, offer three powers the player can use in the current ruleset. Phase 4A starts with Groutzilla, Grout Tsunami and JCB Rampage. Telegraph the affected area, cap cells or actions, and protect spawn exits. Define activation, expiry, cooldown and counterplay for each power. Power effects cannot generate enough Chaos to sustain a loop. Keep a clear comeback path for trailing crews.
+Classic earns Chaos for trail closures with four or more cells, contested turf taken in a loop, escapes, first-time repairs, event objectives and trail cuts. Behind-the-leader and stronger-opponent bonuses reward comebacks. Combo gain multiplies by up to 1.45. The burst allowance is 35 and refills at five points per second. At 100, choose one of three seeded offers using 1–3 or touch. Active powers and cooldowns stop Chaos gain. Normal trail cut and spawn protection rules still apply.
 
-Phase 4B adds Rocket Mistri, Bhains Express, Reverse Grout, Grout Black Hole, Grout Clone, Grout Magnet, Super Trowel, Monsoon and Nano Grout.
+| Power | Active / cooldown | Rules |
+|---|---:|---|
+| Groutzilla | 8 / 15 s | Radius .69, 68% movement speed, wider spray and heavy steps break supported pieces. Requires open space. |
+| Grout Tsunami | 2.2 / 16 s | .65 s warning, 9-cell reach, 4.2-cell width, at most 23 claims. Protected tiles and actively defended cells resist. |
+| JCB Rampage | 10 / 16 s | Accelerates to 7.1 cells/s. Limited steering, Dash brakes and Spray works the bucket. |
+| Rocket Mistri | 8 / 14 s | Hold Dash to reach 2.25 cells above ground. Spray below and descend on release. |
+| Bhains Express | 8 / 13 s | Mount with inertia, 9.2 cells/s maximum and bounded prop impacts. |
+| Reverse Grout | 5 / 15 s | Telegraph for .7 s, neutralize up to 12 tiles within 3.4 cells, restore unclaimed tiles on exit. |
+| Grout Black Hole | 7 / 14 s | Fixed 4.8-cell field pulls loose props, debris and eligible supplies. |
+| Grout Clone | 8 / 14 s | One local helper, 5-cell search radius, up to nine actions at two supply each. |
+| Grout Magnet | 7 / 12 s | 5.5-cell reach, at most four static bags, at least .9 s between bag draws. |
+| Super Trowel | 7 / 12 s | Hold Spray to repair within 3.8 cells. Potholes cost two supply before refunds. |
+| Monsoon | 6 / 14 s | .8 s warning, 4.4-cell area. Clears uncured pressure and drains exposed opponents. |
+| Nano Grout | 10 / 12 s | Radius .18, reduced trail and spray cost, designated narrow gates. Finds a safe position on expiry. |
 
 ## AI
 Attacker, Builder, Expander, Supplier, Interceptor, Daredevil, Apprentice and Foreman profiles balance trail cuts, defense, repair, refills and expansion. Rookie reacts more slowly and takes shorter excursions. Standard and Expert can intercept trails, seek safer return paths and react to contested turf. A solo Expert round pits the player against the Foreman. Difficulty keeps the same movement, supply and tool rules. Respawns prefer safer owned cells. Rookie and closely repeated bot knockouts grant a longer visible player shield.
@@ -37,11 +50,15 @@ Boot/load with progress and recovery; main menu with animated live diorama and p
 ## Audio and shareability
 Original or licensed short Hinglish lines e.g. “Arre bhai, grout bhar denge!”, “Thekedaar aa gaya!”, “Pothole? Kahan pothole?”; spray loop, pickup, capture, impact, victory, UI clicks. Avoid copying viral recordings. Use sound rate limits, separate music/SFX/voice volume and mute. Results show score, title, duration, repairs and funny stats. Local share image/text and optional 9:16 clip recording using canvas/MediaRecorder where supported; no uploads without consent. A replay clip is a nice-to-have gated by capability, not a reason to delay a working launch. No guarantee of virality.
 
+## Challenge and career rules
+
+The challenge registry defines objectives, timers, early completion, failure rules, kits and rewards. 99% Grouted fences in a block with roughly two-thirds owned. One Drop starts with seven grout and disables refill pads. Mistri vs 15 requires a top-eight finish. Floor Is Grout rises to .55 cells. Protect the Chai gives the cart 100 integrity and repairable buffalo damage. Grout Parkour requires crossing a built bridge and reaching a raised flag. One Minute Madness scores ordinary captures, repairs and Chaos. The boss fight grants the player 100 integrity and an eight-health contractor. Grout Prison requires breaking out. Zero Damage requires six repairs and no destroyed structures. Infinite Survival introduces increasingly costly hazards and can be banked after 45 seconds. Ultimate Jugaad uses a barrel, a goal pad and the black hole.
+
+Local career XP earns ten ranks and twelve wardrobe variants. Cosmetics change materials and attachments while team colors, collision and tools still follow match rules. Challenge records prefer clears, then score, then time. Secrets are interactive discoveries in Sandbox. Match rewards, challenge clears and achievements are separate from temporary tool tiers. Players can erase career data from Settings.
+
 ## Checkpoint roadmap
 
-- **3A–3B** Sandbox physics and construction, then Classic personalities, difficulty and seeded balance.
-- **4A** Chaos Meter and the first three powers. **4B** Seeded, telegraphed events and selected powers or vehicle interactions. Start with Golden Pothole or grout rainfall, then test traffic jams, buffalo stampedes and wedding processions. Reserve boss arrivals and final-minute chaos for rulesets that keep outcomes fair.
-- **4C** Start with a finite-resource repair puzzle, a timed loop and a workshop parkour course. Reuse the same challenge framework for survival, boss, defense and chain-reaction objectives. Save best scores, completions, achievements, ranks, match records and cosmetic unlocks locally. Rotate a seeded daily challenge without streak incentives.
-- **5** Polish movement, spray, expressions, impact, capture and results feedback. Keep animation and Hinglish lines readable amid busy matches, with reduced-motion support.
-- **6** Profile physical mobile devices and add graphics controls, install and offline support.
-- **7** Share branded result cards with match statistics. Gate optional 15-second, 9:16 highlights on recording support and performance. Mark last-second wins, big captures, chain reactions, rare power combos, boss defeats and funny failures as candidates.
+- **4A–4C** Chaos, twelve powers, ten events, challenges, daily, career records, wardrobe and PNG sharing shipped in the local Phase 4 checkpoints. See [verification](PHASE_4.md) for scope.
+- **5** Playtest powers and challenges with people, then tune movement, spray, encounter pacing, expressions, camera and sound.
+- **6** Profile physical mobile devices and other browsers, then add graphics controls, installability and offline support.
+- **7** Use gameplay highlight events to prototype a short rolling buffer with recording capability and memory checks.

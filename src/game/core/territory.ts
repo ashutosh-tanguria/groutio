@@ -1,7 +1,7 @@
 import { CELLS, WIDTH, HEIGHT, createTerrain, neighbors } from './map'
 
 export class Territory {
-  readonly blocked = createTerrain()
+  readonly blocked: Uint8Array
   readonly owner = new Uint8Array(CELLS)
   readonly trail = new Uint8Array(CELLS)
   readonly pressure = new Uint8Array(CELLS)
@@ -9,14 +9,21 @@ export class Territory {
   readonly protectedUntil = new Float32Array(CELLS)
   readonly changedAt = new Float32Array(CELLS).fill(-1)
   readonly counts: Uint16Array
-  readonly claimable = CELLS - this.blocked.reduce((sum, value) => sum + value, 0)
+  readonly claimable: number
   readonly dirty = new Set<number>()
   private readonly before = new Uint8Array(CELLS)
   private readonly after = new Uint8Array(CELLS)
   private readonly queue = new Int16Array(CELLS)
   private readonly contested = new Set<number>()
 
-  constructor(teams: number) {
+  constructor(teams: number, bounds?: { left: number; right: number; top: number; bottom: number }) {
+    this.blocked = createTerrain()
+    if (bounds) for (let cell = 0; cell < CELLS; cell++) {
+      const x = cell % WIDTH
+      const z = Math.floor(cell / WIDTH)
+      if (x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) this.blocked[cell] = 1
+    }
+    this.claimable = CELLS - this.blocked.reduce((sum, value) => sum + value, 0)
     this.counts = new Uint16Array(teams + 1)
     this.counts[0] = this.claimable
   }

@@ -179,10 +179,19 @@ export class WorldDirector {
     }
   }
 
+  overlap(x: number, z: number, radius: number, time: number) {
+    const event = this.encounter
+    if (!event) return 0
+    let depth = 0
+    for (const body of event.bodies) {
+      if (body.downUntil > time || body.kind === 'boss' || body.kind === 'worker' && event.id !== 'khudai' && event.id !== 'baraat') continue
+      depth = Math.max(depth, body.radius + radius - Math.hypot(body.x - x, body.z - z))
+    }
+    return depth
+  }
+
   blocks(x: number, z: number, radius: number, time: number) {
-    return this.encounter?.bodies.some(body => body.downUntil <= time
-      && body.kind !== 'boss' && (body.kind !== 'worker' || this.encounter?.id === 'khudai' || this.encounter?.id === 'baraat')
-      && Math.hypot(body.x - x, body.z - z) < body.radius + radius) ?? false
+    return this.overlap(x, z, radius, time) > 0
   }
 
   danger(x: number, z: number, time: number) {

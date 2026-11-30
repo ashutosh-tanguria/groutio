@@ -1,3 +1,4 @@
+import { ShareResults } from './PhaseFour'
 import { crews, type Standing } from '../game/core/classic'
 import type { Score } from '../game/session'
 
@@ -31,7 +32,7 @@ export function MatchLadder({ entries }: { entries: Standing[] }) {
   return <div className="scoreboard match-ladder" aria-label="Live leaderboard"><Entrants entries={leading} /></div>
 }
 
-export function MatchResults({ score, replay, menu }: { score: Score; replay: () => void; menu: () => void }) {
+export function MatchResults({ score, name, replay, menu }: { score: Score; name: string; replay: () => void; menu: () => void }) {
   const player = score.standings.find(entry => entry.id === 1)!
   const first = player.rank === 1
   return <>
@@ -51,6 +52,8 @@ export function MatchResults({ score, replay, menu }: { score: Score; replay: ()
       <summary>Final standings</summary>
       <div className="scoreboard match-ladder"><Entrants entries={score.standings} /></div>
     </details>
+    {score.record && <p className="record-note">{score.record}</p>}
+    <ShareResults name={name} score={score} />
     <div className="result-actions">
       <button className="action" autoFocus onClick={replay}>Play again <span aria-hidden="true">↻</span></button>
       <button className="quiet-button" onClick={menu}>Main menu</button>

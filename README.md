@@ -3,7 +3,7 @@
 **If it exists, grout it.** An original colorful 3D Indian comedy territory game and physics sandbox. Play in a browser without signing in.
 
 ## Status
-Classic and Sandbox are playable in Grout Nagar. Close loops and cut rival trails against up to 15 bots, or build and break structures in the untimed workshop. Practice keeps the original one-bot spray-and-repair rules. See [development progress](docs/PROGRESS.md) for verification and release scope.
+Classic, Sandbox, Practice, twelve Challenges and a rotating Daily Challenge are playable in Grout Nagar. Classic supports up to fifteen rivals, twelve powers and ten dynamic world events. Records, wardrobe unlocks and settings save on this browser. Results can be downloaded as branded PNGs. See [development progress](docs/PROGRESS.md) and the [Phase 4 verification matrix](docs/PHASE_4.md).
 
 ## Product
 Players control a blocky mistri with a grout tool. Gather supplies, fill potholes, claim colored land, upgrade and cause cartoon chaos. Classic is a 3–5 minute timed match with AI competitors; Sandbox offers unrestricted experimentation. Original Hinglish comedy and quick replayable sessions make it suitable for short gameplay clips. Gameplay must remain entertaining after the meme trend fades.
@@ -29,15 +29,21 @@ Open the local URL printed by Vite and select **Play Classic**. Choose a 30-seco
 
 Leave your color to lay a trail, then loop back to bank the enclosed turf. Cross or spray an opponent’s exposed trail to cut it. When a rival contests your land, walk over the contested tile to clear the pressure. Spray from owned turf to reclaim nearby cells, repair potholes for grout and XP, and dash through striped barricades to clear a route. Gold **＋** pads refill grout, and supply bags give an instant top-up. The crew with the most turf when time runs out wins. Pause to zoom, mute, restart, or return to the menu.
 
-Open **Sandbox** to build and explore without a clock. Select a tool, then click or tap a cell, press **F**, or use the touch action. Hold Grout to rebuild. Rotate ramps and bridges with **R** and undo placements or removals with **Z**. Rotate a bridge across the drain, or pair a ramp with a platform to walk onto the deck. Pause to change gravity, grout limits, or visitors, or to reset the workshop. In Free Camera, movement pans the view.
+Skillful closures, repairs and trail cuts charge Chaos. At 100%, press **1–3** or select a power on screen. Dash brakes a mount. Hold Space or the touch Dash button to climb with Rocket Mistri. World events and bot power use enter Classic rounds of 90 seconds or longer.
+
+Open **Sandbox** to build and explore without a clock. Select a tool, then click or tap a cell, press **F**, or use the touch action. Hold Grout to rebuild. Rotate ramps and bridges with **R** and undo placements or removals with **Z**. Rotate a bridge across the drain, or pair a ramp with a platform to walk onto the deck. Pause to change gravity, grout limits, or visitors, or to reset the workshop. In Free Camera, movement pans the view. Pick powers from the Chaos panel, or open **World events & rides** to trigger encounters, place a ride and mount nearby. Press **E** or tap Inspect when you approach a secret.
+
+**Challenges** gives each course an objective, tools and conditions. **Daily Challenge** rotates at midnight UTC using the same versioned date seed on every client. Use **Wardrobe** to preview and equip cosmetic accessories, **Records** to see progress, or **Settings** to change motion, shake, volume and the name on result cards.
 
 ```sh
 npm run typecheck
 npm test
 npm run build
-npm run preview
+npm run preview -- --port 4179
 npx playwright install chromium
 npm run test:e2e
+npx playwright test -c playwright.preview.config.ts
+node scripts/benchmark.mjs
 ```
 
 The production site builds to `dist/`. Use `npm run assets` to regenerate both original GLBs from [the asset script](scripts/generate-assets.mjs). See [asset provenance](public/assets/LICENSES.md).

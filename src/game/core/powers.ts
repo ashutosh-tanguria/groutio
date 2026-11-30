@@ -58,6 +58,7 @@ export class Chaos {
   allowed: readonly PowerId[] = powerIds
   active?: ActivePower
   readonly used = new Set<PowerId>()
+  readonly activations: Partial<Record<PowerId, number>> = {}
   private burst = 0
   private readonly seen = new Map<string, number>()
 
@@ -94,6 +95,7 @@ export class Chaos {
     this.meter = 0
     this.offer = []
     this.used.add(id)
+    this.activations[id] = (this.activations[id] ?? 0) + 1
     this.active = { id, started: time, ends: time + powers[id].seconds, x, z, dx, dz, hit: new Set(),
       next: time, angle: Math.atan2(dz, dx), speed: 0, action: 0, affected: 0, temporary: new Map(), helperX: x, helperZ: z }
     return true

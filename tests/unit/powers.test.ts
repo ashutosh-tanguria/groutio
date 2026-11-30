@@ -84,3 +84,14 @@ describe('Chaos and signature powers', () => {
     expect(actor.chaos.active?.speed).toBe(0)
   })
 })
+
+it('drives the loader through a supported workshop wall with bounded debris', () => {
+  const game = new Simulation(7, undefined, DEFAULT_SANDBOX)
+  game.step({ ...idle, workshop: { tool: 'wall', turn: 0, use: true, undo: false, target: { x: 10.5, z: 15.5 } } })
+  expect(game.sandbox?.built).toBe(1)
+  game.step({ ...idle, power: 'loader' })
+  advance(game, 3, { ...idle, moveZ: -1 })
+  expect(game.sandbox?.broken).toBe(1)
+  expect(game.workers[0].destroyed).toBe(1)
+  expect(game.sandbox!.debris.length).toBeLessThanOrEqual(72)
+})

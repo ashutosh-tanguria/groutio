@@ -4,6 +4,10 @@ import { DEFAULT_CLASSIC, RIVAL_COUNTS, ROUND_LENGTHS, tools, type ClassicOption
 import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool } from '../game/core/sandbox'
 import { Entrants, MatchLadder, MatchResults, MatchTimer } from './MatchHud'
 import { difficulties, difficultyKeys, type Difficulty } from '../game/core/rivalProfiles'
+import { secrets } from '../game/core/secrets'
+import { challengeSpec } from '../game/core/challenges'
+import { discover, freshProfile, readProfile, recordRun, writeProfile, type Profile } from '../game/profile'
+import { ChallengeHud, ChallengeResults, HubPanel, loadPresentation, PresentationControls, savePresentation, type Hub, type Presentation } from './PhaseFour'
 import { WorldHud } from './WorldHud'
 import { ChaosHud } from './ChaosHud'
 import { WorkshopHud, WorkshopSettings } from './WorkshopHud'
@@ -106,6 +110,16 @@ export function App() {
   const [notice, setNotice] = useState('')
   const [muted, setMuted] = useState(false)
   const [zoom, setZoom] = useState(1)
+  const [hub, setHub] = useState<Hub>()
+  const [profile, setProfile] = useState(readProfile)
+  const profileRef = useRef(profile)
+  const updateProfile = useCallback((next: Profile) => {
+    profileRef.current = next
+    setProfile(next)
+    writeProfile(next)
+  }, [])
+  const [presentation, setPresentation] = useState(loadPresentation)
+  const changeSettings = (settings: Presentation) => { setPresentation(settings); savePresentation(settings) }
   const [attempt, setAttempt] = useState(0)
   const activeMode = useRef<Mode>('menu')
 
@@ -122,6 +136,13 @@ export function App() {
         activeMode.current = 'results'
         setNotice('')
         setMode('results')
+      }, run => {
+        const updated = recordRun(profileRef.current, run)
+        updateProfile(updated.profile)
+        return updated.record
+      }, id => {
+        const next = discover(profileRef.current, id)
+        if (next !== profileRef.current) updateProfile(next)
       })
       session.current = current
       const created = current
@@ -139,7 +160,11 @@ export function App() {
       current?.dispose()
       if (session.current === current) session.current = null
     }
-  }, [attempt])
+  }, [attempt, updateProfile])
+
+  useEffect(() => {
+    session.current?.configurePresentation(presentation, profile.equipped)
+  }, [presentation, profile.equipped, attempt])
 
   const change = useCallback((next: Mode, reset = false, config?: GameOptions) => {
     activeMode.current = next
@@ -147,9 +172,10 @@ export function App() {
     if (next !== 'paused') focusAfterAction.current = true
     setMode(next)
     if (reset || next === 'menu') setNotice('')
+    if (reset) setHub(undefined)
     setConfirmReset(false)
     if (config !== undefined) {
-      setWorkshopTool('grout')
+      setWorkshopTool(config && 'challenge' in config ? challengeSpec(config.challenge).tools?.[0] ?? 'grout' : 'grout')
       setWorkshopView('isometric')
     }
   }, [])
@@ -202,17 +228,22 @@ export function App() {
   }
 
   const workshop = score.workshop
+  const challenge = score.challenge
+  const challengeTools = challenge ? challengeSpec(challenge.id).tools : undefined
   const classic = score.phase !== 'practice' && !workshop
   const tool = tools[score.tier]
   const nextTool = tools[score.tier + 1]
   const progress = nextTool ? (score.xp - tool.xp) / (nextTool.xp - tool.xp) : 1
-  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}`}>
-    <div className="arena" ref={host} tabIndex={-1} />
+  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`}>
+    <div className="arena" ref={host} tabIndex={-1} data-active-powers={score.activePowers} />
     {load === 'error' ? <section className="error-panel" role="alert">
       <h1>Couldn’t load Grout Nagar</h1>
       <p>Check that your browser supports WebGL 2 and that the game assets are available.</p>
       <button className="action" onClick={() => { setLoad('loading'); setAttempt(attempt + 1) }}>Try again <Icon name="arrow" /></button>
-    </section> : mode === 'menu' ? <>
+    </section> : mode === 'menu' && hub ? <HubPanel key={hub} hub={hub} session={session.current} profile={profile}
+      back={() => { setHub(undefined); requestAnimationFrame(() => playButton.current?.focus()) }}
+      start={config => change('game', true, config)} setProfile={updateProfile} clear={() => updateProfile(freshProfile())}
+      presentation={presentation} changeSettings={changeSettings} /> : mode === 'menu' ? <>
       <section className="menu">
         <div className="menu-main">
           <div className="location"><Icon name="pin" /> GROUT NAGAR</div>
@@ -238,6 +269,13 @@ export function App() {
             <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, null)}>Practice</button>
             <button className="quiet-button sandbox-entry" disabled={load !== 'ready'} onClick={() => change('game', true, workshopOptions)}>Sandbox</button>
           </div>
+          <nav className="extra-modes" aria-label="More ways to play">
+            <button disabled={load !== 'ready'} onClick={() => setHub('challenges')}>Challenges</button>
+            <button disabled={load !== 'ready'} onClick={() => setHub('daily')}>Daily Challenge</button>
+            <button disabled={load !== 'ready'} onClick={() => setHub('cosmetics')}>Wardrobe</button>
+            <button onClick={() => setHub('stats')}>Records</button>
+            <button onClick={() => setHub('settings')}>Settings</button>
+          </nav>
         </div>
         <div className="menu-footer">
           <span><kbd>WASD</kbd> Move</span><span><kbd>F</kbd> or click to spray</span><span><kbd>Space</kbd> Dash</span>
@@ -246,16 +284,16 @@ export function App() {
     </> : mode !== 'results' && <>
       <header className="hud">
         <div className="hud-brand">GROUT<span>.IO</span><small>GROUT NAGAR</small></div>
-        {classic ? <MatchTimer score={score} /> : !workshop && <div className="scoreboard" aria-label="Territory scoreboard">
+        {challenge ? <ChallengeHud result={challenge} finish={() => session.current?.controls.requestFinish()} /> : classic ? <MatchTimer score={score} /> : !workshop && <div className="scoreboard" aria-label="Territory scoreboard">
           <Entrants entries={[...score.standings].sort((a, b) => a.id - b.id)} />
         </div>}
         <div className="hud-actions">
           <button className="icon-button sound-toggle" aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
           <button className="icon-button" aria-label="Pause" onClick={() => change('paused')}><Icon name="pause" /></button>
         </div>
-        {classic && <MatchLadder entries={score.standings} />}
+        {classic && !challenge && <MatchLadder entries={score.standings} />}
       </header>
-      {workshop && <WorkshopHud score={workshop} tool={workshopTool} view={workshopView}
+      {workshop && <WorkshopHud score={workshop} allowed={challengeTools} tool={workshopTool} view={workshopView}
         onTool={value => { if (session.current) session.current.workshopTool = value; setWorkshopTool(value); host.current?.focus() }}
         onView={value => { if (session.current) session.current.workshopView = value; setWorkshopView(value) }}
         rotate={() => { session.current?.controls.rotateWorkshop(); host.current?.focus() }}
@@ -289,7 +327,9 @@ export function App() {
         </div>}
       </>}
       {mode === 'game' && session.current && <WorldHud score={score} session={session.current} />}
-      {mode === 'game' && score.chaos && !score.countdown && <ChaosHud chaos={score.chaos} sandbox={!!workshop}
+      {mode === 'game' && score.secret && <button className="secret-action quiet-button"
+        onClick={() => session.current?.controls.requestInteract()}><kbd>E</kbd> Inspect {secrets[score.secret].name}</button>}
+      {mode === 'game' && score.chaos && !score.countdown && score.chaos.allowed?.length !== 0 && <ChaosHud chaos={score.chaos} sandbox={!!workshop}
         activate={power => { session.current?.controls.requestPower(power); host.current?.focus() }} />}
       <div role="status" className="toast">{notice}</div>
       {mode === 'game' && session.current && <TouchControls session={session.current} rocket={score.chaos?.active === 'rocket'} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
@@ -302,12 +342,13 @@ export function App() {
         <label className="zoom-control">Camera zoom
           <input type="range" min=".8" max="1.3" step=".01" value={1 / zoom} onChange={event => changeZoom(1 / Number(event.target.value))} />
         </label>
-        {workshop && <WorkshopSettings options={workshopOptions} change={value => {
+        <PresentationControls value={presentation} update={changeSettings} />
+        {workshop && !challenge && <WorkshopSettings options={workshopOptions} change={value => {
           setWorkshopOptions(value)
           session.current?.configureWorkshop(value)
         }} />}
         <div className="pause-options">
-          {workshop ? <button onClick={() => confirmReset ? change('game', true) : setConfirmReset(true)}>
+          {workshop && !challenge ? <button onClick={() => confirmReset ? change('game', true) : setConfirmReset(true)}>
             {confirmReset ? 'Confirm reset' : 'Reset world'}</button> : <button onClick={() => change('game', true)}>Restart</button>}
           <button onClick={() => change('menu', true)}>Main menu</button>
           <button aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
@@ -315,7 +356,9 @@ export function App() {
       </>}
     </dialog>
     <dialog ref={resultDialog} className="result-menu" onCancel={event => event.preventDefault()} aria-labelledby="result-title">
-      {mode === 'results' && <MatchResults score={score} replay={() => change('game', true)} menu={() => change('menu', true)} />}
+      {mode === 'results' && (challenge
+        ? <ChallengeResults score={score} name={profile.name} retry={() => change('game', true)} menu={() => change('menu', true)} />
+        : <MatchResults score={score} name={profile.name} replay={() => change('game', true)} menu={() => change('menu', true)} />)}
     </dialog>
   </main>
 }

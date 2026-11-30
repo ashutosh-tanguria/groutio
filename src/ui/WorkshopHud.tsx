@@ -19,19 +19,20 @@ const hints: Record<SandboxTool, string> = {
 
 const cameras: Record<CameraView, string> = { isometric: 'Isometric', 'third-person': 'Third-person', free: 'Free camera' }
 
-export function WorkshopHud({ score, tool, view, onTool, onView, rotate, undo }: {
+export function WorkshopHud({ score, allowed, tool, view, onTool, onView, rotate, undo }: {
+  allowed?: readonly SandboxTool[]
   score: NonNullable<Score['workshop']>; tool: SandboxTool; view: CameraView
   onTool: (value: SandboxTool) => void; onView: (value: CameraView) => void; rotate: () => void; undo: () => void
 }) {
   const cost = tool in costs ? costs[tool as keyof typeof costs] : tool === 'grout' ? 3 : 0
   return <aside className="workshop-panel" aria-label="Workshop tools">
-    <div className="workshop-heading"><strong>Sandbox</strong>
+    <div className="workshop-heading"><strong>{allowed ? 'Tools' : 'Sandbox'}</strong>
       <select aria-label="Camera view" value={view} onChange={event => onView(event.target.value as CameraView)}>
         {cameraViews.map(camera => <option key={camera} value={camera}>{cameras[camera]}</option>)}
       </select>
     </div>
     <div className="workshop-tools">
-      {sandboxTools.map(value => <button key={value} onClick={() => onTool(value)} aria-pressed={tool === value}>{names[value]}</button>)}
+      {(allowed ?? sandboxTools).map(value => <button key={value} onClick={() => onTool(value)} aria-pressed={tool === value}>{names[value]}</button>)}
     </div>
     <div className="workshop-workflow">
       <button onClick={rotate}>Rotate <span>{score.turn * 90}°</span></button>

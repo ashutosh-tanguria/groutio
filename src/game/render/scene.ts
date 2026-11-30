@@ -7,7 +7,8 @@ import type { CameraView } from '../core/sandbox'
 import type { Mode } from '../session'
 import { buildNeighborhood } from './neighborhood'
 import { WorldView } from './worldView'
-import { PowerView } from './powerView'
+import { cosmetics, type CosmeticId } from '../profile'
+import { block, PowerView } from './powerView'
 import { WorkshopView } from './workshop'
 
 const teams = [0xffffff, ...crews.map(crew => crew.color)]
@@ -47,6 +48,10 @@ function label(text: string, tint: string) {
 }
 
 class Character {
+  private cosmetic: CosmeticId = 'default'
+  private readonly accent = new T.MeshStandardMaterial({ roughness: .77 })
+  private readonly cloth = new T.MeshStandardMaterial({ roughness: .87 })
+  private readonly accessories = new Map<string, T.Group>()
   private readonly rig = new T.Group()
   private readonly head: T.Object3D
   private readonly arms: T.Object3D[]
@@ -75,6 +80,35 @@ class Character {
     this.arms = [part('LeftArm'), part('RightArm')]
     this.legs = [part('LeftLeg'), part('RightLeg')]
     this.upper = part('Upper')
+    if (index === 0) {
+      const hatGroup = (name: string) => {
+        const group = new T.Group()
+        group.visible = false
+        this.accessories.set(name, group)
+        this.head.add(group)
+        return group
+      }
+      const crown = hatGroup('crown')
+      block(crown, this.accent, 0, .65, -.005, .75, .13, .63)
+      for (const x of [-.26, 0, .26]) block(crown, this.cloth, x, .76, .23, .14, .18, .17)
+      const cap = hatGroup('cap')
+      block(cap, this.cloth, 0, .57, .02, .76, .21, .65)
+      block(cap, this.accent, 0, .44, .39, .73, .064, .29)
+      const visor = hatGroup('visor')
+      block(visor, this.accent, 0, .36, .28, .70, .25, .13)
+      block(visor, this.cloth, 0, .35, .35, .58, .16, .045)
+      const mask = hatGroup('mask')
+      block(mask, this.cloth, 0, .105, .305, .60, .20, .087)
+      block(mask, this.accent, 0, .154, .356, .55, .05, .026)
+      const spikes = hatGroup('spikes')
+      for (let i = 0; i < 3; i++) block(spikes, this.accent, 0, .65 - i * .1, -.15 - i * .1, .2, .3, .16).rotation.x = -.45
+      const tie = hatGroup('tie')
+      tie.position.set(0, -.75, .08)
+      for (const [y, w] of [[.5, .14], [.28, .20]]) block(tie, this.cloth, 0, y, .22, w, .27, .06)
+      const stripes = hatGroup('stripes')
+      const stripeColors = [0xfa7584, 0xffdb62, 0x79d6b1, 0x9977e4]
+      stripeColors.forEach((color, i) => block(stripes, new T.MeshStandardMaterial({ color }), 0, .44 + i * .059, .319, .66 - i * .044, .06, .039))
+    }
     const tagTint = new T.Color(this.tint).lerp(new T.Color(0xffffff), .52)
     this.tag = label(index === 0 ? 'YOU' : `${crews[index].name.toUpperCase()} · BOT`, '#' + tagTint.getHexString())
     this.tag.position.y = 2.35
@@ -85,6 +119,15 @@ class Character {
     this.shadow.rotation.x = -Math.PI / 2
     this.shadow.scale.set(.89, .68, 1)
     scene.add(this.rig, this.ring, this.shadow)
+  }
+
+  dress(id: CosmeticId) {
+    if (id === this.cosmetic) return
+    this.cosmetic = id
+    const variant = cosmetics[id]
+    this.accent.color.setHex(variant.accent)
+    this.cloth.color.setHex(variant.color)
+    for (const [style, group] of this.accessories) group.visible = style === variant.style
   }
 
   render(actor: Worker | undefined, alpha: number, delta: number, time: number, preview: boolean, shield: boolean, role?: string) {
@@ -118,7 +161,7 @@ class Character {
     this.arms[0].rotation.x = -swing * .6
     this.arms[1].rotation.x = actor.spraying ? -1.04 + Math.sin(time * 41) * .038 : -.19 + swing * .42
     this.arms[1].scale.setScalar(1 + actor.tier * .035)
-    this.tag.visible = role !== 'local'
+    this.tag.visible = role !== 'local' && role !== 'cosmetic'
   }
 }
 
@@ -179,6 +222,12 @@ export class GameScene {
   private aspect = 1
   private span = 19
   private previous: Simulation | null = null
+  private shake = true
+  private cosmetic: CosmeticId = 'default'
+  private previewSkin?: CosmeticId
+  private orbit = 0
+  private readonly orbitOffset = new T.Vector3()
+  private readonly vertical = new T.Vector3(0, 1, 0)
   private motion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   constructor(host: HTMLElement) {
@@ -283,6 +332,19 @@ export class GameScene {
     auto.traverse(object => { if (object instanceof T.Mesh) object.castShadow = true })
   }
 
+  configure(reduced: boolean, shake: boolean, cosmetic: CosmeticId) {
+    this.motion = reduced
+    this.shake = shake
+    this.cosmetic = cosmetic
+    if (!shake || reduced) this.bump = 0
+  }
+
+  previewCosmetic(id?: CosmeticId, orbit = 0) {
+    if (!!this.previewSkin !== !!id) this.resetCamera()
+    this.previewSkin = id
+    this.orbit = orbit
+  }
+
   pointAt(clientX: number, clientY: number, target: T.Vector3) {
     const rect = this.canvas.getBoundingClientRect()
     this.pointer.set((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2)
@@ -341,18 +403,19 @@ export class GameScene {
     const preview = mode === 'menu'
     const actor = game.workers[0]
     const results = mode === 'results'
+    const costume = preview && this.previewSkin !== undefined
     if (view !== this.view || reset && view === 'free') {
       this.view = view
       this.freeFocus.set(actor.x, 0, actor.z)
       this.initialized = false
     }
     const free = view === 'free'
-    const desiredSpan = (preview ? (this.aspect < .85 ? 24 : 21) : results ? (this.aspect < .85 ? 27 : 23)
+    const desiredSpan = (costume ? (this.aspect < .85 ? 8.7 : 7.4) : preview ? (this.aspect < .85 ? 24 : 21) : results ? (this.aspect < .85 ? 27 : 23)
       : zoom * (free ? 22 : this.aspect < .85 ? 18 : 15.6) * (actor.radius > .4 ? 1.19 : 1)) - this.bump
     this.bump = T.MathUtils.damp(this.bump, 0, 5, delta)
-    const dx = preview ? 12 + (this.aspect > 1.2 ? -4.8 : 0) : results ? 15 : free ? this.freeFocus.x : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
-    const dz = preview ? 11.9 + (this.aspect < .85 ? 5 : 0) : results ? 13 : free ? this.freeFocus.z : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
-    const dy = view === 'third-person' ? actor.y + .55 : actor.chaos.active?.id === 'rocket' ? actor.y * .38 : 0
+    const dx = costume ? actor.x - (this.aspect > 1.1 ? 2.0 : 0) * Math.cos(this.orbit) : preview ? 12 + (this.aspect > 1.2 ? -4.8 : 0) : results ? 15 : free ? this.freeFocus.x : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
+    const dz = costume ? actor.z + (this.aspect > 1.1 ? 2.0 * Math.sin(this.orbit) : 1.3) : preview ? 11.9 + (this.aspect < .85 ? 5 : 0) : results ? 13 : free ? this.freeFocus.z : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
+    const dy = costume ? (this.aspect < .85 ? -.32 : .88) : view === 'third-person' ? actor.y + .55 : actor.chaos.active?.id === 'rocket' ? actor.y * .38 : 0
     if (!this.initialized || this.motion) {
       this.focus.set(dx, dy, dz)
       this.span = desiredSpan
@@ -366,16 +429,18 @@ export class GameScene {
     this.updateProjection()
     const third = view === 'third-person'
     const camera = this.activeCamera = third ? this.follow : this.camera
-    camera.position.copy(this.focus).addScaledVector(third ? this.followOffset : this.cameraOffset, third ? zoom - this.bump * .12 : 1)
+    const offset = costume ? this.orbitOffset.copy(this.cameraOffset).applyAxisAngle(this.vertical, this.orbit) : this.cameraOffset
+    camera.position.copy(this.focus).addScaledVector(third ? this.followOffset : offset, third ? zoom - this.bump * .12 : 1)
     camera.lookAt(this.focus)
     camera.updateMatrixWorld()
 
     const worldDelta = mode === 'paused' ? 0 : delta
     const workers = game.sandbox ? new Map(game.workers.map(worker => [worker.id, worker])) : undefined
     this.actors.forEach((rig, i) => {
-      const worker = workers ? workers.get(i + 1) : game.workers[i]
-      const role = game.sandbox && i > 0 ? game.sandbox.options.rival && i === 1 ? 'rival' : 'local' : undefined
+      const worker = costume && i > 0 ? undefined : workers ? workers.get(i + 1) : game.workers[i]
+      const role = costume ? 'cosmetic' : game.sandbox && i > 0 ? game.sandbox.options.rival && i === 1 ? 'rival' : 'local' : undefined
       this.powerViews[i].render(worker, game.time, preview, this.motion, mode === 'game' && i === 0)
+      if (i === 0) rig.dress(costume ? this.previewSkin! : this.cosmetic)
       rig.render(worker, alpha, worldDelta, visualTime, preview, !!worker && worker.shieldUntil > game.time, role)
     })
     const active = mode === 'game' && game.phase !== 'countdown'
@@ -407,20 +472,20 @@ export class GameScene {
     if (this.motion || ['empty', 'countdown', 'start', 'finish'].includes(event.kind)) return
     const capture = event.kind === 'capture'
     const power = event.kind === 'power' || event.kind === 'power-step'
-    if (event.kind === 'world-impact' && event.world === 'quake') this.bump = .37
-    if (power && event.team === 1) this.bump = event.power === 'giant' ? .3 : .18
+    if (this.shake && event.kind === 'world-impact' && event.world === 'quake') this.bump = .37
+    if (this.shake && power && event.team === 1) this.bump = event.power === 'giant' ? .3 : .18
     const count = power ? 12 : capture ? Math.min(40, 13 + (event.value ?? 0)) : event.kind === 'repair' ? 16
       : event.kind === 'paint' ? 3 : event.kind === 'break' || event.kind === 'smash' ? 18 : 8
     const tint = event.kind === 'repair' || event.kind === 'break' || event.kind === 'pickup' ? 0xffc46b : teams[event.team]
     for (let i = 0; i < count; i++) this.spawn(event.x, .15, event.z, tint)
-    if (event.team === 1 && (event.kind === 'smash' || event.kind === 'shove')) this.bump = .37
+    if (this.shake && event.team === 1 && (event.kind === 'smash' || event.kind === 'shove')) this.bump = .37
     if (capture || event.kind === 'cut' || event.kind === 'upgrade') {
       const ripple = this.ripples[this.rippleIndex++ % this.ripples.length]
       ripple.mesh.position.set(event.x, .14, event.z)
       ripple.mesh.material.color.setHex(tint)
       ripple.reach = capture ? 1.7 + Math.min(4.8, Math.sqrt(event.value ?? 0) * .55) : 1.8
       ripple.age = 0
-      if (capture && event.team === 1) this.bump = Math.min(.68, (event.value ?? 0) * .03)
+      if (this.shake && capture && event.team === 1) this.bump = Math.min(.68, (event.value ?? 0) * .03)
     }
   }
 

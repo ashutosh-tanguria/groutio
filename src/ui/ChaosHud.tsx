@@ -7,6 +7,8 @@ export function ChaosHud({ chaos, sandbox, activate }: {
 }) {
   const [selected, setSelected] = useState<PowerId>('wave')
   const { meter, active, remaining, cooldown, offer } = chaos
+  const choices = chaos.allowed ?? powerIds
+  const selection = choices.includes(selected) ? selected : choices[0]
   const title = active ? `${powers[active].name} · ${remaining.toFixed(1)}s`
     : cooldown ? `Recharging · ${Math.ceil(cooldown)}s` : offer.length ? 'Choose a power' : 'Chaos'
   return <section className="chaos-panel" aria-label="Chaos powers">
@@ -18,10 +20,10 @@ export function ChaosHud({ chaos, sandbox, activate }: {
       </button>)}
     </div>}
     {sandbox && <div className="power-picker">
-      <select aria-label="Sandbox power" value={selected} onChange={event => setSelected(event.target.value as PowerId)}>
-        {powerIds.map(id => <option key={id} value={id}>{powers[id].name}</option>)}
+      <select aria-label="Sandbox power" value={selection} onChange={event => setSelected(event.target.value as PowerId)}>
+        {choices.map(id => <option key={id} value={id}>{powers[id].name}</option>)}
       </select>
-      <button disabled={!!active || cooldown > 0} onClick={() => activate(selected)}>Activate</button>
+      <button disabled={!!active || cooldown > 0} onClick={() => activate(selection)}>Activate</button>
     </div>}
   </section>
 }

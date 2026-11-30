@@ -28,6 +28,7 @@ export interface Piece {
   assembly: number
   anchor: number
   base: number
+  placed?: boolean
 }
 export interface Prop { kind: 'crate' | 'barrel'; x: number; z: number; vx: number; vz: number; spin: number }
 export interface Debris {
@@ -54,6 +55,8 @@ export class Sandbox {
   }))
   readonly dirty = new Set<number>()
   built = 0
+  structuresBuilt = 0
+  ownBroken = 0
   broken = 0
   target: Target | undefined
   private assembly = 0
@@ -78,6 +81,10 @@ export class Sandbox {
 
   configure(options: SandboxOptions) {
     Object.assign(this.options, options, { gravity: Number.isFinite(options.gravity) ? Math.max(2, Math.min(24, options.gravity)) : 12 })
+  }
+
+  coursePiece(cell: number, kind: Build, turn = 0) {
+    this.set(cell, this.piece(kind, turn, undefined, undefined, 0, cell))
   }
 
   private piece(kind: Build, turn: number, tint = colors[kind], assembly = ++this.assembly, base = 0, anchor = -1): Piece {
@@ -268,7 +275,10 @@ export class Sandbox {
       this.set(next, { ...piece, strength })
       this.scatter(cellX(next), cellZ(next), piece, strength ? 4 : 9)
     }
-    if (piece.strength === 1) this.broken++
+    if (piece.strength === 1) {
+      this.broken++
+      if (piece.placed) this.ownBroken++
+    }
     emit('smash', cellX(cell), cellZ(cell))
   }
 
