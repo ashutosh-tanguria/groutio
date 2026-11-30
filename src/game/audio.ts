@@ -1,6 +1,11 @@
 import type { GameEvent } from './core/simulation'
 
 const cues = {
+  ui: [[390, 530, .075, .07]],
+  spray: [[155, 81, .14, .028]],
+  dialogue: [[255, 315, .08, .035], [218, 260, .10, .028, .08]],
+  loss: [[352, 320, .24, .07], [296, 216, .36, .08, .15]],
+  achievement: [[587, 784, .14, .071], [784, 1175, .27, .055, .08]],
   secret: [[392, 604, .14, .11], [660, 1045, .22, .10, .10]],
   world: [[277, 420, .25, .13], [420, 552, .21, .09, .12]],
   'world-impact': [[145, 54, .25, .12]],
@@ -32,49 +37,115 @@ const cues = {
   shove: [[70, 170, .12, .085], [230, 88, .14, .05, .05]],
   salvage: [[500, 260, .13, .07]],
   finish: [[392, 485, .19, .10], [495, 590, .21, .09, .11], [590, 783, .36, .08, .22]],
-} as const satisfies Record<GameEvent['kind'] | 'hit' | 'festival' | 'buffalo' | 'engine', ReadonlyArray<readonly [number, number, number, number, number?]>>
+} as const satisfies Record<GameEvent['kind'] | 'hit' | 'festival' | 'buffalo' | 'engine' | 'ui' | 'spray' | 'dialogue' | 'loss' | 'achievement', ReadonlyArray<readonly [number, number, number, number, number?]>>
+
+export const audioDefaults = { volume: .8, music: .28, effects: .85, dialogue: .65, ambient: .3 }
+export type AudioMix = typeof audioDefaults
+type Soundtrack = 'classic' | 'sandbox' | 'brainrot' | 'asmr'
+const themes = {
+  classic: { beat: .29, notes: [196, 0, 294, 247, 220, 0, 330, 262] },
+  sandbox: { beat: .48, notes: [196, 0, 247, 294, 0, 220, 247, 0] },
+  brainrot: { beat: .19, notes: [147, 220, 0, 196, 262, 165, 0, 220] },
+  asmr: { beat: .72, notes: [131, 196, 262, 0, 165, 247, 294, 0] },
+} satisfies Record<Soundtrack, { beat: number; notes: number[] }>
 
 export class GameAudio {
-  muted = false
-  volume = .8
+  private silent = false
+  private mix: AudioMix = audioDefaults
   private context: AudioContext | undefined
   private output: GainNode | undefined
   private readonly next = new Map<keyof typeof cues, number>()
   private voices = 0
+  private beat = 0
+  private nextBeat = 0
+  private nextAmbient = 0
+  private soundtrack?: Soundtrack
+
+  get muted() { return this.silent }
+  set muted(value: boolean) {
+    this.silent = value
+    this.setOutput()
+  }
+
+  configure(mix: AudioMix) {
+    this.mix = mix
+    this.setOutput()
+  }
+
+  private setOutput() {
+    if (this.output && this.context) this.output.gain.setTargetAtTime(this.silent ? 0 : this.mix.volume, this.context.currentTime, .018)
+  }
 
   unlock() {
     if (this.muted || typeof AudioContext === 'undefined') return
-    if (!this.context) {
-      this.context = new AudioContext()
-      this.output = this.context.createGain()
-      this.output.connect(this.context.destination)
-    }
-    void this.context.resume().catch(() => {})
+    try {
+      if (!this.context) {
+        this.context = new AudioContext()
+        this.output = this.context.createGain()
+        this.output.gain.value = this.mix.volume
+        this.output.connect(this.context.destination)
+      }
+      if (this.context.state === 'suspended') void this.context.resume().catch(() => {})
+    } catch { /* gameplay and subtitles remain available without audio */ }
   }
 
-  play(kind: keyof typeof cues) {
+  play(kind: keyof typeof cues, pan = 0) {
     const context = this.context
-    if (this.muted || !context || context.state !== 'running' || !this.output) return
+    const level = kind === 'dialogue' ? this.mix.dialogue : this.mix.effects
+    if (this.muted || !level || !context || context.state === 'closed') return
     const now = context.currentTime
     if (now < (this.next.get(kind) ?? 0)) return
-    this.next.set(kind, now + (kind === 'paint' ? .115 : .15))
+    this.next.set(kind, now + (kind === 'spray' ? .16 : kind === 'paint' ? .115 : .15))
+    const shape = ['spray', 'paint', 'dash', 'break', 'cut', 'smash', 'shove'].includes(kind) ? 'triangle' : 'sine'
     for (const [start, end, duration, volume, delay = 0] of cues[kind]) {
-      if (this.voices >= 16) break
-      const time = now + delay
-      const oscillator = context.createOscillator()
-      const gain = context.createGain()
-      oscillator.type = ['paint', 'dash', 'break', 'cut', 'smash', 'shove'].includes(kind) ? 'triangle' : 'sine'
-      oscillator.frequency.setValueAtTime(start, time)
-      oscillator.frequency.exponentialRampToValueAtTime(end, time + duration * .8)
-      gain.gain.setValueAtTime(.001, time)
-      gain.gain.linearRampToValueAtTime(Math.max(.001, volume * this.volume), time + .014)
-      gain.gain.exponentialRampToValueAtTime(.001, time + duration)
-      oscillator.connect(gain).connect(this.output)
-      this.voices++
-      oscillator.onended = () => { this.voices--; oscillator.disconnect(); gain.disconnect() }
-      oscillator.start(time)
-      oscillator.stop(time + duration)
+      this.note(start, end, duration, volume * level, now + delay, shape, pan)
     }
+  }
+
+  tick(soundtrack?: Soundtrack) {
+    if (this.soundtrack !== soundtrack) {
+      this.soundtrack = soundtrack
+      this.beat = this.nextBeat = this.nextAmbient = 0
+    }
+    const context = this.context
+    if (!soundtrack || !context || context.state !== 'running' || this.muted || !this.mix.volume) return
+    const now = context.currentTime
+    const { beat, notes } = themes[soundtrack]
+    if (this.mix.music && now >= this.nextBeat) {
+      const index = this.beat++ % notes.length
+      const pitch = notes[index]
+      this.nextBeat = now + beat
+      if (pitch) this.note(pitch, pitch, beat * (soundtrack === 'asmr' ? 2.5 : 1.2), .085 * this.mix.music, now)
+      if (index % 4 === 0) this.note(pitch / 2, pitch / 2, beat * 1.5, .058 * this.mix.music, now)
+    }
+    if (this.mix.ambient && now >= this.nextAmbient) {
+      this.nextAmbient = now + (soundtrack === 'asmr' ? 3.9 : 5.3)
+      this.note(440, 510, .37, .012 * this.mix.ambient, now, 'sine', -.55)
+      this.note(587, 690, .53, .009 * this.mix.ambient, now + .23, 'sine', .38)
+    }
+  }
+
+  private note(start: number, end: number, duration: number, level: number, time: number, type: OscillatorType = 'sine', pan = 0) {
+    const context = this.context
+    if (!context || !this.output || this.voices >= 16 || level <= .001) return
+    const oscillator = context.createOscillator()
+    const gain = context.createGain()
+    const stereo = pan ? context.createStereoPanner() : undefined
+    oscillator.type = type
+    oscillator.frequency.setValueAtTime(start, time)
+    oscillator.frequency.exponentialRampToValueAtTime(end, time + duration * .8)
+    gain.gain.setValueAtTime(.001, time)
+    gain.gain.linearRampToValueAtTime(level, time + .014)
+    gain.gain.exponentialRampToValueAtTime(.001, time + duration)
+    oscillator.connect(gain)
+    if (stereo) {
+      stereo.pan.value = Math.max(-1, Math.min(1, pan))
+      gain.connect(stereo).connect(this.output)
+    } else gain.connect(this.output)
+    this.voices++
+    oscillator.onended = () => { this.voices--; oscillator.disconnect(); gain.disconnect(); stereo?.disconnect() }
+    oscillator.start(time)
+    oscillator.stop(time + duration)
   }
 
   dispose() {

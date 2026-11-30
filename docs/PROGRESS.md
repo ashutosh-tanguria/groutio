@@ -113,3 +113,10 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - Added a full-screen title scene with a live mistri portrait, one-click Classic, collapsed match settings and direct mode links. Sandbox tools collapse in place. Power cards show hand-drawn symbols, durations and controls. Wardrobe, challenge reward, records, result captions and PNG styling share the new identity.
 - `npm test` passed 89 tests. Typecheck, production build and all 12 Chromium scenarios passed. Inspected title layouts from 320 × 568 to 1920 × 900, plus wardrobe, challenge selection and Classic results. Replays and both PNG download sizes passed the browser suite.
 - Mode-specific Brainrot and ASMR HUDs arrive in 5D. Native file sharing and physical-device accessibility remain unverified. Next checkpoint adds audio mixing, game feel, coaching and challenge checks.
+
+## Phase 5C game feel and challenge review
+
+- Added predictive camera follow, wider mount framing, a touch dead zone and immediate touch dash. Bounded spray droplets and repair ripples reflect gameplay, and filled potholes visibly close. Automatic graphics responds sooner to sustained missed frames.
+- Original synthesized music, effects and ambience use five mix controls. Hinglish subtitles use priority and repetition gates with synthesized cues. Classic tips advance on actions and can be skipped or re-enabled. The 64-event highlight buffer records encounter and power context.
+- `npm test` passed 94 tests. Typecheck, build and all 13 Chromium scenarios passed. Seeded input traces now clear 10 of 12 challenges, including Protect the Chai, One Minute Madness and Infinite Survival. Mistri vs 15 and Zero Damage have failure/rules coverage and still need successful completion evidence. Classic competitive rules and AI difficulty parameters were retained.
+- Human playability, physical devices and listening tests across audio hardware remain open. Next checkpoint ships Brainrot, ASMR and interactive restoration projects.

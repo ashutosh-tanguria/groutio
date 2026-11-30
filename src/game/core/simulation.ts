@@ -951,7 +951,7 @@ export class Simulation {
     actor.dashX = (actor.x - x) / distance
     actor.dashZ = (actor.z - z) / distance
     actor.dashTime = .11
-    this.emit('shove', actor)
+    this.events.push({ kind: 'shove', x: actor.x, z: actor.z, team: actor.id, value: cost, world: this.world.encounter?.id })
   }
 
   get nearSecret() {

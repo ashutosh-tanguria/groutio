@@ -1,4 +1,4 @@
-import { resultTitle, ShareResults } from './PhaseFour'
+import { EarnedAchievements, resultTitle, ShareResults } from './PhaseFour'
 import { crews, type Standing } from '../game/core/classic'
 import type { Score } from '../game/session'
 
@@ -54,6 +54,7 @@ export function MatchResults({ score, name, replay, menu }: { score: Score; name
       <div className="scoreboard match-ladder"><Entrants entries={score.standings} /></div>
     </details>
     {score.record && <p className="record-note">{score.record}</p>}
+    <EarnedAchievements score={score} />
     <ShareResults name={name} score={score} />
     <div className="result-actions">
       <button className="action" autoFocus onClick={replay}>Play again <span aria-hidden="true">↻</span></button>

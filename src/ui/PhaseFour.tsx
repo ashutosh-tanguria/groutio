@@ -1,3 +1,4 @@
+import { audioDefaults, type AudioMix } from '../game/audio'
 import { graphicsPresets, graphicsQuality, type GraphicsQuality } from '../game/render/quality'
 import { useEffect, useState } from 'react'
 import { challengeIds, challenges, challengeSpec, dailyChallenge, type ChallengeId, type ChallengeOptions, type ChallengeResult } from '../game/core/challenges'
@@ -8,16 +9,25 @@ import { downloadCard, resultImage } from '../game/resultCard'
 import type { Score, Session } from '../game/session'
 
 export type Hub = 'challenges' | 'daily' | 'cosmetics' | 'stats' | 'settings'
-export interface Presentation { reduced: boolean; shake: boolean; volume: number; graphics: GraphicsQuality }
+export interface Presentation extends AudioMix {
+  reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean
+}
+const channels = [
+  ['volume', 'Master volume'], ['music', 'Music'], ['effects', 'Effects'], ['dialogue', 'Dialogue'], ['ambient', 'Ambient'],
+] as const
 const presentKey = 'grout.presentation'
 export function loadPresentation(): Presentation {
-  const defaults: Presentation = { graphics: 'auto', reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true, volume: .8 }
+  const defaults: Presentation = { graphics: 'auto', coaching: true, ...audioDefaults, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true }
   try {
     const saved = JSON.parse(localStorage.getItem(presentKey) ?? 'null')
     if (!saved) return defaults
-    return { graphics: graphicsQuality(saved.graphics), reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced,
-      shake: typeof saved.shake === 'boolean' ? saved.shake : defaults.shake,
-      volume: typeof saved.volume === 'number' && Number.isFinite(saved.volume) ? Math.max(0, Math.min(1, saved.volume)) : defaults.volume }
+    const mix = { ...audioDefaults }
+    for (const [key] of channels) {
+      const value = saved[key]
+      if (typeof value === 'number' && Number.isFinite(value)) mix[key] = Math.max(0, Math.min(1, value))
+    }
+    return { ...mix, graphics: graphicsQuality(saved.graphics), coaching: saved.coaching !== false, reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced,
+      shake: typeof saved.shake === 'boolean' ? saved.shake : defaults.shake }
   } catch {
     return defaults
   }
@@ -33,9 +43,10 @@ export function PresentationControls({ value, update }: { value: Presentation; u
     <label>Graphics <select value={value.graphics} onChange={event => update({ ...value, graphics: graphicsQuality(event.target.value) })}>
       {Object.entries(graphicsPresets).map(([key, preset]) => <option key={key} value={key}>{preset.title}</option>)}
     </select></label>
-    <label>Volume <input type="range" min="0" max="1" step=".05" value={value.volume}
-      onChange={event => update({ ...value, volume: Number(event.target.value) })} /></label>
+    {channels.map(([key, label]) => <label key={key}>{label} <input type="range" min="0" max="1" step=".05" value={value[key]}
+      onChange={event => update({ ...value, [key]: Number(event.target.value) })} /></label>)}
     <label><input type="checkbox" checked={value.reduced} onChange={event => update({ ...value, reduced: event.target.checked })} /> Reduced motion</label>
+    <label><input type="checkbox" checked={value.coaching} onChange={event => update({ ...value, coaching: event.target.checked })} /> Classic play tips</label>
     <label><input type="checkbox" checked={value.shake} onChange={event => update({ ...value, shake: event.target.checked })} /> Screen shake</label>
   </fieldset>
 }
@@ -159,6 +170,12 @@ export function ChallengeHud({ result, finish }: { result: ChallengeResult; fini
   </section>
 }
 
+export function EarnedAchievements({ score }: { score: Score }) {
+  return score.earned?.length ? <p className="record-note">
+    <span aria-hidden="true">✦ </span>{score.earned.map(id => achievementNames[id][0]).join(' · ')}
+  </p> : null
+}
+
 export function resultTitle(score: Score) {
   const winner = score.standings[0]?.id === 1
   if (winner && score.bestCombo >= 4) return 'Grout Bhagwan'
@@ -214,6 +231,7 @@ export function ChallengeResults({ score, name, retry, menu }: { score: Score; n
       <div><dt>Time</dt><dd>{result.elapsed.toFixed(1)}s</dd></div>
       <div><dt>Repairs</dt><dd>{score.repairs}</dd></div><div><dt>Structures broken</dt><dd>{score.destroyed ?? 0}</dd></div></dl>
     {score.record && <p className="record-note">{score.record}</p>}
+    <EarnedAchievements score={score} />
     <ShareResults name={name} score={score} />
     <div className="result-actions"><button className="action" autoFocus onClick={retry}>Retry <span aria-hidden="true">↻</span></button>
       <button className="quiet-button" onClick={menu}>Main menu</button></div>

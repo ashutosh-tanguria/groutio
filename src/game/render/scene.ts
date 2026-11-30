@@ -236,6 +236,10 @@ export class GameScene {
   private slowFrames = 0
   private measuredFrames = 0
   private qualityWindow = 0
+  private readonly cameraLead = new T.Vector2()
+  private readonly patching = new Map<number, number>()
+  private sprayClock = 0
+  private sprayCursor = 0
   private readonly damaged = new Map<number, T.Group>()
   private readonly fading = new Set<number>()
   private readonly particles: Particle[] = Array.from({ length: poolSize }, () => ({
@@ -416,6 +420,11 @@ export class GameScene {
         this.updateOverlay(game, cell)
       }
       this.fading.clear()
+      this.patching.clear()
+      for (const pit of this.damaged.values()) pit.scale.setScalar(1)
+      this.updateDamage(game)
+      this.cameraLead.set(0, 0)
+      this.sprayClock = this.sprayCursor = 0
       this.bump = 0
       for (const particle of this.particles) particle.age = particle.life
       for (const ripple of this.ripples) {
@@ -457,8 +466,12 @@ export class GameScene {
     const desiredSpan = (costume ? (this.aspect < .85 ? 8.7 : 7.4) : preview ? (this.aspect < .85 ? 7.1 : 6.1) : results ? (this.aspect < .85 ? 27 : 23)
       : zoom * (free ? 22 : this.aspect < .85 ? 18 : 15.6) * (actor.radius > .4 ? 1.19 : 1)) - this.bump
     this.bump = T.MathUtils.damp(this.bump, 0, 5, delta)
-    const dx = costume ? actor.x - (this.aspect > 1.1 ? 2.0 : 0) * Math.cos(this.orbit) : preview ? actor.x - (this.aspect > .85 ? this.aspect * 1.32 : 0) : results ? 15 : free ? this.freeFocus.x : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
-    const dz = costume ? actor.z + (this.aspect > 1.1 ? 2.0 * Math.sin(this.orbit) : 1.3) : preview ? actor.z + (this.aspect < .85 ? 1.95 : .28) : results ? 13 : free ? this.freeFocus.z : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
+    const lead = mode === 'game' && !free && !this.motion && !actor.respawnAt ? .12 * 30 : 0
+    const mounted = actor.chaos.active?.id === 'loader' || actor.chaos.active?.id === 'buffalo'
+    this.cameraLead.x = T.MathUtils.damp(this.cameraLead.x, (actor.x - actor.prevX) * lead, 12, delta)
+    this.cameraLead.y = T.MathUtils.damp(this.cameraLead.y, (actor.z - actor.prevZ) * lead, 12, delta)
+    const dx = costume ? actor.x - (this.aspect > 1.1 ? 2.0 : 0) * Math.cos(this.orbit) : preview ? actor.x - (this.aspect > .85 ? this.aspect * 1.32 : 0) : results ? 15 : free ? this.freeFocus.x : T.MathUtils.lerp(actor.prevX, actor.x, alpha) + this.cameraLead.x
+    const dz = costume ? actor.z + (this.aspect > 1.1 ? 2.0 * Math.sin(this.orbit) : 1.3) : preview ? actor.z + (this.aspect < .85 ? 1.95 : .28) : results ? 13 : free ? this.freeFocus.z : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9 + this.cameraLead.y
     const dy = costume ? (this.aspect < .85 ? -.32 : .88) : preview ? (this.aspect < .85 ? -.25 : .9) : view === 'third-person' ? actor.y + .55 : actor.chaos.active?.id === 'rocket' ? actor.y * .38 : 0
     if (!this.initialized || this.motion) {
       this.focus.set(dx, dy, dz)
@@ -468,7 +481,7 @@ export class GameScene {
       this.focus.x = T.MathUtils.damp(this.focus.x, dx, 5.7, delta)
       this.focus.z = T.MathUtils.damp(this.focus.z, dz, 5.7, delta)
       this.focus.y = T.MathUtils.damp(this.focus.y, dy, 5.7, delta)
-      this.span = T.MathUtils.damp(this.span, desiredSpan, 4.5, delta)
+      this.span = T.MathUtils.damp(this.span, desiredSpan + (mounted && !free ? .85 : 0), 4.5, delta)
     }
     this.updateProjection()
     const third = view === 'third-person'
@@ -479,6 +492,16 @@ export class GameScene {
     camera.lookAt(this.focus)
     camera.updateMatrixWorld()
 
+    for (const [cell, age] of this.patching) {
+      const pit = this.damaged.get(cell)!
+      const remainder = Math.max(0, 1 - (age + (mode === 'paused' ? 0 : delta)) / .26)
+      pit.scale.setScalar(Math.max(.001, remainder))
+      if (!remainder || this.motion) {
+        pit.visible = !!game.damage[cell]
+        pit.scale.setScalar(1)
+        this.patching.delete(cell)
+      } else this.patching.set(cell, age + (mode === 'paused' ? 0 : delta))
+    }
     const worldDelta = mode === 'paused' ? 0 : delta
     const workers = game.sandbox ? new Map(game.workers.map(worker => [worker.id, worker])) : undefined
     this.actors.forEach((rig, i) => {
@@ -519,6 +542,11 @@ export class GameScene {
     if (event.kind === 'break' || event.kind === 'rebuild' || event.world === 'quake') this.renderer.shadowMap.needsUpdate = true
     if (this.motion || ['empty', 'countdown', 'start', 'finish'].includes(event.kind)) return
     const capture = event.kind === 'capture'
+    const repair = event.kind === 'repair' || event.kind === 'rebuild' || event.kind === 'restore'
+    if (event.kind === 'repair') {
+      const cell = cellAt(event.x, event.z)
+      if (this.damaged.has(cell)) this.patching.set(cell, 0)
+    }
     const power = event.kind === 'power' || event.kind === 'power-step'
     if (this.shake && event.kind === 'world-impact' && event.world === 'quake') this.bump = .37
     if (this.shake && power && event.team === 1) this.bump = event.power === 'giant' ? .3 : .18
@@ -527,11 +555,11 @@ export class GameScene {
     const tint = event.kind === 'repair' || event.kind === 'break' || event.kind === 'pickup' ? 0xffc46b : teams[event.team]
     for (let i = 0; i < Math.ceil(count * graphicsPresets[this.quality].particles); i++) this.spawn(event.x, .15, event.z, tint)
     if (this.shake && event.team === 1 && (event.kind === 'smash' || event.kind === 'shove')) this.bump = .37
-    if (capture || event.kind === 'cut' || event.kind === 'upgrade') {
+    if (capture || repair || event.kind === 'cut' || event.kind === 'upgrade') {
       const ripple = this.ripples[this.rippleIndex++ % this.ripples.length]
       ripple.mesh.position.set(event.x, .14, event.z)
       ripple.mesh.material.color.setHex(tint)
-      ripple.reach = capture ? 1.7 + Math.min(4.8, Math.sqrt(event.value ?? 0) * .55) : 1.8
+      ripple.reach = capture ? 1.7 + Math.min(4.8, Math.sqrt(event.value ?? 0) * .55) : repair ? .67 : 1.8
       ripple.age = 0
       if (this.shake && capture && event.team === 1) this.bump = Math.min(.68, (event.value ?? 0) * .03)
     }
@@ -569,11 +597,11 @@ export class GameScene {
   private adaptResolution(elapsed: number) {
     this.qualityWindow += Math.min(.25, elapsed)
     this.measuredFrames++
-    this.slowFrames += Number(elapsed > .044)
+    this.slowFrames += Number(elapsed > .026)
     if (this.qualityWindow < .9 || this.measuredFrames < 4) return
     const slow = this.slowFrames / this.measuredFrames
-    const scale = slow > .65 ? Math.max(.62, this.renderScale - .15)
-      : slow < .08 && this.measuredFrames > 48 ? Math.min(1, this.renderScale + .05) : this.renderScale
+    const scale = slow > .18 ? Math.max(.62, this.renderScale - .15)
+      : slow < .04 && this.measuredFrames > 52 ? Math.min(1, this.renderScale + .05) : this.renderScale
     this.measuredFrames = this.slowFrames = this.qualityWindow = 0
     if (scale !== this.renderScale) {
       this.renderScale = scale
@@ -666,9 +694,13 @@ export class GameScene {
     this.tiles.setColorAt(cell, color)
   }
 
+  private updateDamage(game: Simulation) {
+    for (const [cell, pit] of this.damaged) pit.visible = !!game.damage[cell]
+  }
+
   private updateOverlay(game: Simulation, cell: number) {
     const pit = this.damaged.get(cell)
-    if (pit) pit.visible = !!game.damage[cell]
+    if (pit) pit.visible = !!game.damage[cell] || this.patching.has(cell)
     const barricade = this.barricades.get(cell)
     if (barricade) barricade.visible = game.props[cell] === 1
     const exposed = game.territory.trail[cell]
@@ -715,10 +747,20 @@ export class GameScene {
 
   private updateParticles(game: Simulation, delta: number) {
     if (delta > 0 && !this.motion) {
-      for (const actor of game.workers) {
-        if (actor.spraying) {
-          this.spawn(actor.x + actor.aimX * .55, .8, actor.z + actor.aimZ * .55, teams[actor.id],
-            actor.aimX * 8, actor.aimZ * 8)
+      this.sprayClock += delta
+      const density = graphicsPresets[this.quality].particles
+      if (this.sprayClock >= 1 / (40 * density)) {
+        this.sprayClock = 0
+        const player = game.workers[0]
+        const others = game.workers.length - 1
+        const spray = (actor: Worker) => {
+          if (!actor.spraying) return
+          this.spawn(actor.x + actor.aimX * .56, actor.y + .91, actor.z + actor.aimZ * .56,
+            teams[actor.id], actor.aimX * 9, actor.aimZ * 9)
+        }
+        spray(player)
+        for (let i = 0; i < Math.min(others, Math.ceil(3 * density)); i++) {
+          spray(game.workers[1 + this.sprayCursor++ % others])
         }
       }
     }

@@ -731,3 +731,18 @@ select:focus-visible, summary:focus-visible { outline: 3px solid #299981; outlin
 .career-rank span { color: #a45a24; }
 .result-rank { color: #fff2d4; background: #24493f; }
 .result-menu { border-top: 9px solid #24493f; }
+
+.coach-tip {
+  position: absolute; z-index: 4; left: 50%; top: 82px; transform: translateX(-50%);
+  display: flex; gap: 8px; align-items: center; width: max-content; max-width: min(480px, 85vw);
+  padding: 5px 7px 5px 11px; border: 1.5px solid #24493f; border-radius: 9px; background: #fff0ce;
+  font-size: .82rem; font-weight: 750;
+}
+.coach-tip button { min-width: 36px; min-height: 36px; border: 0; border-radius: 5px; background: #274c40; color: white; font-size: 1.1rem; }
+.classic:has(.coach-tip) .world-status { top: 136px; }
+@media (pointer: coarse) { .coach-tip { top: 128px; } .classic:has(.coach-tip) .world-status { top: 187px; } }
+@media (orientation: landscape) and (max-height: 510px) {
+  .coach-tip { top: 62px; }
+  .classic:has(.coach-tip) .world-status { top: 119px; }
+}
+.pause-menu { max-height: calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20px, env(safe-area-inset-bottom))); overflow-y: auto; }

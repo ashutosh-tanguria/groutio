@@ -129,6 +129,34 @@ describe('Challenge runs', () => {
     expect(game.challenge?.result.status).toBe('failed')
   })
 
+  it('clears the last stand after banking actual survival time', () => {
+    const game = start('survival')
+    go(game, 10.5, 19.5)
+    go(game, 12.5, 19.5)
+    advance(game, 45)
+    expect(game.phase).toBe('sandbox')
+    game.step({ ...idle, finishChallenge: true })
+    expect(game.challenge?.result).toMatchObject({ status: 'cleared' })
+  })
+
+  it('clears One Minute Madness as soon as actual actions reach its score goal', () => {
+    const game = start('minute')
+    advance(game, .55, { ...idle, spray: true, aimX: 1, aimZ: 0 })
+    for (const [x, z] of [[16.5, 17.5], [16.5, 20.5], [10.5, 20.5], [10.5, 17.5],
+      [6.5, 17.5], [6.5, 20.5], [10.5, 20.5]]) {
+      if (game.phase !== 'results') go(game, x, z)
+    }
+    expect(game.challenge?.result.status).toBe('cleared')
+    expect(game.challenge?.result.elapsed).toBeLessThan(60)
+  })
+
+  it('clears Protect the Chai by keeping the cart in spray range', () => {
+    const game = start('chai')
+    advance(game, 42, { ...idle, spray: true, aimX: 2, aimZ: .5,
+      workshop: { tool: 'grout', turn: 0, use: false, undo: false } })
+    expect(game.challenge?.result.status).toBe('cleared')
+  })
+
   it('discovers a hidden interaction once at its real location outside challenge runs', () => {
     const game = new Simulation(7, undefined, DEFAULT_SANDBOX)
     const command: Command = { ...idle, interact: true }

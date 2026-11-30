@@ -1,10 +1,11 @@
 import type { GraphicsQuality } from './render/quality'
 import { challengeSpec, type ChallengeOptions, type ChallengeResult } from './core/challenges'
 import { secrets, type SecretId } from './core/secrets'
-import type { CosmeticId, RunRecord } from './profile'
+import type { AchievementId, CosmeticId, RunRecord } from './profile'
 import { worldEvents, type WorldEventId } from './core/worldEvents'
 import { powers, type PowerId } from './core/powers'
-import { GameAudio } from './audio'
+import { coachSteps, highlight, progressCoach, SubtitleGate, type Highlight } from './feedback'
+import { GameAudio, type AudioMix } from './audio'
 import { DEFAULT_CLASSIC, tools, type ClassicOptions, type Phase, type Standing } from './core/classic'
 import { FixedClock } from './core/clock'
 import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool } from './core/sandbox'
@@ -34,6 +35,8 @@ export interface Score {
   destroyed?: number
   powersUsed?: PowerId[]
   record?: string
+  earned?: AchievementId[]
+  coach?: string
   secret?: SecretId
   activePowers?: number
   world?: { id: WorldEventId; warning: number; health: number; seconds: number }
@@ -74,11 +77,16 @@ export class Session {
   private motion = matchMedia('(prefers-reduced-motion: reduce)').matches
   private recorded = false
   private personalRecord = ''
-  private readonly highlights: Array<GameEvent & { seconds: number }> = []
+  private earned: AchievementId[] = []
+  private coaching = true
+  private coachStep = 0
+  private subtitles = new SubtitleGate()
+  private readonly highlights: Highlight[] = []
 
   constructor(host: HTMLElement, private readonly score: (value: Score) => void,
     private readonly notice: (text: string) => void, private readonly onFinish: () => void,
-    private readonly onRecord: (record: RunRecord) => string, private readonly onDiscovery: (id: SecretId) => void) {
+    private readonly onRecord: (record: RunRecord) => { record: string; earned: AchievementId[] },
+    private readonly onDiscovery: (id: SecretId) => void, private readonly onCoachDone: () => void) {
     this.scene = new GameScene(host)
     this.controls = new Controls(this.scene.canvas, () => this.mode === 'game', () => !!this.game.sandbox)
   }
@@ -103,6 +111,9 @@ export class Session {
       this.flushRecord()
       this.recorded = false
       this.personalRecord = ''
+      this.earned = []
+      this.coachStep = 0
+      this.subtitles = new SubtitleGate()
       this.highlights.length = 0
       if (options !== undefined) this.options = options
       const current = mode === 'game' ? this.options : null
@@ -132,10 +143,21 @@ export class Session {
     this.report()
   }
 
-  configurePresentation(settings: { reduced: boolean; shake: boolean; volume: number; graphics: GraphicsQuality }, cosmetic: CosmeticId) {
+  configurePresentation(settings: AudioMix & { reduced: boolean; shake: boolean; graphics: GraphicsQuality; coaching: boolean }, cosmetic: CosmeticId) {
     this.motion = settings.reduced
     this.scene.configure(settings.reduced, settings.shake, cosmetic, settings.graphics)
-    this.audio.volume = settings.volume
+    this.audio.configure(settings)
+    if (this.coaching !== settings.coaching) {
+      this.coaching = settings.coaching
+      if (settings.coaching) this.coachStep = 0
+      this.report()
+    }
+  }
+
+  skipCoach() {
+    this.coaching = false
+    this.onCoachDone()
+    this.report()
   }
 
   previewCosmetic(id?: CosmeticId, orbit = 0) { this.scene.previewCosmetic(id, orbit) }
@@ -145,7 +167,7 @@ export class Session {
     if (this.recorded || !game.time) return
     this.recorded = true
     const actor = game.workers[0]
-    this.personalRecord = this.onRecord({
+    const { record, earned } = this.onRecord({
       mode: game.challenge ? 'challenge' : game.classic ? 'classic' : game.sandbox ? 'sandbox' : 'practice',
       finished: game.phase === 'results', rank: game.classic ? game.standings().find(entry => entry.id === 1)!.rank : 1,
       territory: game.classic ? game.percent(1) : 0, peakTerritory: game.peakTerritory,
@@ -156,6 +178,9 @@ export class Session {
       lead: game.peakLead, deficit: game.peakDeficit, finalComeback: game.peakDeficit >= 5 && game.leadSince > game.time - 5,
       expert: game.difficulty === 'expert', challenge: game.challenge?.result,
     })
+    this.personalRecord = record
+    this.earned = earned
+    if (earned.length) this.audio.play('achievement')
   }
 
   dispose() {
@@ -171,7 +196,8 @@ export class Session {
     const encounter = this.game.world.encounter
     this.score({
       phase: this.game.phase, challenge: this.game.challenge && { ...this.game.challenge.result },
-      destroyed: actor.destroyed, powersUsed: [...actor.chaos.used], record: this.personalRecord,
+      destroyed: actor.destroyed, powersUsed: [...actor.chaos.used], record: this.personalRecord, earned: this.earned,
+      coach: this.coaching && this.game.classic && !this.game.challenge && this.game.phase === 'playing' ? coachSteps[this.coachStep] : undefined,
       secret: this.game.nearSecret, standings: world ? [] : this.game.standings(), remaining: this.game.remaining, countdown: this.game.countdown,
       supply: actor.supply, repairs: actor.repairs, dash: actor.dash, exposed: actor.path.length > 0,
       respawn: actor.respawnAt ? Math.max(0, actor.respawnAt - this.game.time) : 0,
@@ -198,9 +224,10 @@ export class Session {
     }
     for (const event of events) {
       this.scene.onEvent(event)
-      if (event.team === 1 && ['capture', 'cut', 'power', 'world-action', 'secret', 'finish'].includes(event.kind)) {
+      const moment = highlight(this.game, event)
+      if (moment) {
         if (this.highlights.length >= 64) this.highlights.shift()
-        this.highlights.push({ ...event, seconds: this.game.time })
+        this.highlights.push(moment)
       }
       if (event.kind === 'cut' && event.other === 1) {
         this.audio.play('hit')
@@ -211,7 +238,9 @@ export class Session {
       if (event.kind === 'power-step' && event.power === 'loader' && event.team === 1) this.audio.play('engine')
       if (event.kind === 'power-step' && event.power === 'buffalo' && event.team === 1) this.audio.play('buffalo')
       if (event.team !== 1) continue
-      this.audio.play(event.kind)
+      const loss = event.kind === 'finish' && (this.game.challenge
+        ? this.game.challenge.result.status === 'failed' : this.game.standings()[0]?.id !== 1)
+      this.audio.play(loss ? 'loss' : event.kind, (event.x - this.game.workers[0].x) / 8)
       if (event.kind === 'secret' && event.secret) {
         this.onDiscovery(event.secret)
         announce(`Discovered · ${secrets[event.secret].name}`, 7)
@@ -237,10 +266,13 @@ export class Session {
         announce('Raasta clear! Spray to rebuild.', 2)
       }
     }
-    if (message) this.notice(message)
+    if (this.subtitles.accept(message, priority, this.game.time)) {
+      this.notice(message)
+      if (priority >= 4) this.audio.play('dialogue')
+    }
   }
 
-  get highlightEvents(): readonly (GameEvent & { seconds: number })[] { return this.highlights }
+  get highlightEvents(): readonly Highlight[] { return this.highlights }
 
   private readonly tick = (now: number) => {
     const elapsed = this.last ? Math.max(0, (now - this.last) / 1000) : 1 / 60
@@ -257,6 +289,10 @@ export class Session {
         }
         this.game.step(command)
         this.feedback(this.game.events)
+        if (this.coaching && this.game.classic && !this.game.challenge && this.game.phase === 'playing') {
+          this.coachStep = progressCoach(this.game, this.coachStep)
+          if (this.coachStep === coachSteps.length) this.skipCoach()
+        }
       })
       if (this.game.phase === 'results') {
         this.flushRecord()
@@ -269,6 +305,8 @@ export class Session {
         this.report()
       }
     }
+    this.audio.tick(this.mode === 'game' ? this.game.classic ? 'classic' : 'sandbox' : undefined)
+    if (this.mode === 'game' && this.game.workers[0].spraying) this.audio.play('spray')
     this.scene.render(this.game, this.alpha, delta, elapsed,
       this.motion ? 0 : this.mode === 'menu' ? now / 1000 : this.game.time, this.mode, this.zoom,
       this.game.sandbox ? this.workshopView : 'isometric')

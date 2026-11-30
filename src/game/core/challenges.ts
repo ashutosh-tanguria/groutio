@@ -181,7 +181,6 @@ export class ChallengeRun {
       }
       case 'minute':
         result.progress = this.score(game)
-        timed = true
         success = result.progress >= this.spec.target
         break
       case 'boss':

@@ -4,6 +4,7 @@ import { type Command, type Worker } from '../core/simulation'
 import type { PowerId } from '../core/powers'
 import type { SandboxTool } from '../core/sandbox'
 
+const STICK_DEADZONE = .09
 const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'Space'])
 
 export class Controls {
@@ -81,12 +82,15 @@ export class Controls {
 
   command(scene: GameScene, player: Worker, tool?: SandboxTool): Command {
     const has = (a: string, b: string) => Number(this.pressed.has(a) || this.pressed.has(b))
-    const x = has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft') + this.stick.x
-    const z = has('KeyS', 'ArrowDown') - has('KeyW', 'ArrowUp') + this.stick.y
+    const stickLength = this.stick.length()
+    const stickScale = stickLength > STICK_DEADZONE
+      ? (stickLength - STICK_DEADZONE) / ((1 - STICK_DEADZONE) * stickLength) : 0
+    const x = has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft') + this.stick.x * stickScale
+    const z = has('KeyS', 'ArrowDown') - has('KeyW', 'ArrowUp') + this.stick.y * stickScale
     scene.screenDirection(x, z, this.movement)
     let ax = this.movement.x
     let az = this.movement.y
-    const pointer = this.workshopPoint ?? (!this.touchSpray && this.stick.lengthSq() === 0 && this.aiming ? this.pointer : null)
+    const pointer = this.workshopPoint ?? (!this.touchSpray && !stickScale && this.aiming ? this.pointer : null)
     const point = pointer && scene.pointAt(pointer.x, pointer.y, this.target)
     if (point) {
       ax = this.target.x - player.x

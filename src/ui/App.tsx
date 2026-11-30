@@ -70,12 +70,13 @@ function TouchControls({ session, dash, workshop, rocket }: { session: Session; 
     <div className="touch-actions">
       <button className="touch-dash" aria-label={rocket ? 'Hold to climb' : 'Dash'} disabled={!rocket && dash > 0}
         onPointerDown={event => {
-          if (!rocket) return
-          event.currentTarget.setPointerCapture(event.pointerId)
-          session.controls.touchLift = true
+          if (rocket) {
+            event.currentTarget.setPointerCapture(event.pointerId)
+            session.controls.touchLift = true
+          } else session.controls.requestDash()
         }}
         onLostPointerCapture={() => { session.controls.touchLift = false }}
-        onClick={() => { if (!rocket) session.controls.requestDash() }}><Icon name="bolt" /></button>
+        onClick={event => { if (!rocket && event.detail === 0) session.controls.requestDash() }}><Icon name="bolt" /></button>
       <button className="touch-spray" aria-label={workshop && workshop !== 'grout' ? 'Use workshop tool' : 'Hold to spray'}
         onPointerDown={event => {
           if (spray.current !== null) return
@@ -119,7 +120,12 @@ export function App() {
     writeProfile(next)
   }, [])
   const [presentation, setPresentation] = useState(loadPresentation)
-  const changeSettings = (settings: Presentation) => { setPresentation(settings); savePresentation(settings) }
+  const presentationRef = useRef(presentation)
+  const changeSettings = useCallback((settings: Presentation) => {
+    presentationRef.current = settings
+    setPresentation(settings)
+    savePresentation(settings)
+  }, [])
   const [attempt, setAttempt] = useState(0)
   const activeMode = useRef<Mode>('menu')
 
@@ -137,13 +143,15 @@ export function App() {
         setNotice('')
         setMode('results')
       }, run => {
-        const updated = recordRun(profileRef.current, run)
+        const previous = profileRef.current
+        const updated = recordRun(previous, run)
+        const earned = updated.profile.achievements.filter(id => !previous.achievements.includes(id))
         updateProfile(updated.profile)
-        return updated.record
+        return { record: updated.record, earned }
       }, id => {
         const next = discover(profileRef.current, id)
         if (next !== profileRef.current) updateProfile(next)
-      })
+      }, () => changeSettings({ ...presentationRef.current, coaching: false }))
       session.current = current
       const created = current
       created.load().then(() => {
@@ -160,7 +168,7 @@ export function App() {
       current?.dispose()
       if (session.current === current) session.current = null
     }
-  }, [attempt, updateProfile])
+  }, [attempt, changeSettings, updateProfile])
 
   useEffect(() => {
     session.current?.configurePresentation(presentation, profile.equipped)
@@ -234,7 +242,12 @@ export function App() {
   const tool = tools[score.tier]
   const nextTool = tools[score.tier + 1]
   const progress = nextTool ? (score.xp - tool.xp) / (nextTool.xp - tool.xp) : 1
-  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`}>
+  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`} onClickCapture={event => {
+    if (mode === 'menu' && event.target instanceof Element && event.target.closest('button, summary')) {
+      session.current?.audio.unlock()
+      session.current?.audio.play('ui')
+    }
+  }}>
     <div className="arena" ref={host} tabIndex={-1} data-active-powers={score.activePowers} />
     {load === 'error' ? <section className="error-panel" role="alert">
       <h1>Couldn’t load Grout Nagar</h1>
@@ -330,6 +343,9 @@ export function App() {
       {mode === 'game' && score.chaos && !score.countdown && score.chaos.allowed?.length !== 0 && <ChaosHud chaos={score.chaos} sandbox={!!workshop}
         activate={power => { session.current?.controls.requestPower(power); host.current?.focus() }} />}
       <div role="status" className="toast">{notice}</div>
+      {mode === 'game' && score.coach && <aside className="coach-tip" aria-label="Play tip">
+        <span>{score.coach}</span><button onClick={() => session.current?.skipCoach()} aria-label="Skip play tips">×</button>
+      </aside>}
       {mode === 'game' && session.current && <TouchControls session={session.current} rocket={score.chaos?.active === 'rocket'} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
     </>}
     <dialog ref={dialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="pause-title">
