@@ -1,0 +1,47 @@
+# Game design — v0.1 proposal
+
+## Player fantasy
+A tiny Indian mistri discovers grout can fix almost anything and becomes the most powerful contractor in the neighborhood. Everything is stylized, toy-like and comical. The game is approachable rather than realistic. Default perspective is tilted orthographic or perspective-isometric with smooth follow; sandbox supports a separate orbit/third-person camera.
+
+## Classic mode
+A 180-second default match (configurable up to 300 seconds). The player spawns on protected neutral ground with basic tool and full supply. AI rivals begin on separated spawn points. Moving and spraying deposits colored grout into nearby cells within a bounded range; filled holes provide repair points and supplies. Closing a connected loop from owned territory can claim enclosed neutral or opposing cells, while exposed trails are vulnerable to rivals. Direct spraying can reclaim a small number of cells at a supply cost. Clearly show trail state, contested ownership, protection and repairs. Reward skill, not passive waiting. Use seeded map generation or a designed arena with deterministic spawn points. No real-money purchases.
+
+Scoreboard: territory percentage is the primary result; repairs and pickups award XP and refill; ties break by repair count then earlier achievement of score, with stable fallback. Percentage uses a fixed claimable-cell denominator; decoration, protected areas and walls are excluded. Capture rules must be consistent across human and bots. Death/knockout is cartoon: respawn after a brief delay, lose exposed trail and some supply; existing territory stays. Spawn protection prevents instant repeated knockouts. End match exactly once, show recap and retry. Tune parameters after playtesting.
+
+## Sandbox
+No countdown, no required opponents. Toggle unlimited grout, tool size, powers, AI and world reset. Build ramps/blocks in designated buildable cells and break modular structures. Free camera or player follow. Save preferences; world persistence is optional/deferred unless bounded and verified. Provide clear reset confirmation and controls. Do not imply fully simulated fluids.
+
+## Input
+Desktop WASD/arrows, mouse aim (ray-to-ground), primary spray, Space dodge/jump depending mode, 1–3 mapped powers, Esc pause, optional remappable keys. Touch twin-stick or move stick plus drag aim, large spray and ability buttons, safe-area layout. Default auto-aim assist optional. Prevent stuck controls on blur/pointercancel; do not intercept inputs when menus active. No external game controller required. Pause local simulation on explicit pause/visibility change. Use click-to-start for audio.
+
+## Economy and progression
+Grout supply is finite in Classic. Collect bags, repair holes, or return to refill station. HUD displays resource cost. XP unlocks tool tiers during a match: Chhotu Mistri → Local Mistri → Thekedaar → Grout Don → Grout Emperor. Size, range, capacity and animation evolve but cap power to preserve counterplay. Persistent cosmetic unlocks separate from match power; no pay-to-win. Values in a data file, not hardcoded throughout engine.
+
+## Powers (tune with tests)
+| Power | Mechanic | Guardrail |
+|---|---|---|
+| Tsunami | Wide expanding colored front | Cell budget, visible warning |
+| Tornado | Pull nearby debris and knock rivals | Short duration, limited radius |
+| Reverse Grout | Clear targeted opponent cells to neutral | No spawn/base abuse |
+| Sticky Grout | Slow rivals in a small area | Brief slow, immunity interval |
+| Jugaad | Seeded random valid ability | No recursive selection |
+| Infinite Grout | Temporary zero spray cost | Cooldown and duration cap |
+| Black Hole | Pull props/pickups and disrupt trails | Entity cap, no self-pull loop |
+| Mistri Titan | Temporary larger character and tool radius | Speed penalty, safe shrink |
+| Jetpack | Short airborne burst and ground spray | Bounded flight, safe landing |
+| Grout Burst | Cartoon area capture pulse | Limited cells, telegraph |
+
+## AI
+Rivals are explicitly bots. States: roam, refill, repair, expand, close loop, contest, evade, use power, respawn. Stagger decision updates; assign distinct risk and aggression profiles. Same resource/cooldown rules as player. Provide difficulty options without hidden invincibility. Navigation uses grid or simple local steering with stuck recovery. Do not use LLM calls for bots.
+
+## World and interactions
+One map: Grout Nagar, compact readable Indian neighborhood with chai stall, pastel houses, rooftops, potholes, auto rickshaw, parked vehicles, signboards, trees, construction yard and small park. Buildings use reusable modular blocks; destroy bounded chunks with pooled debris, then repair via grout. Interactions have clear highlights. Noncompetitive NPCs may react comically but are not essential for territory rules. Avoid culturally derogatory caricatures. Future maps: Shaadi Nagar, college district, GPU-themed fictional district, moon. Random events: heavy rain temporarily changes grout behavior, refill bonus, angry contractor challenge; keep rules communicated and disable if balancing suffers.
+
+## Art direction
+Premium toy diorama: warm cream, coral, teal, sky blue, leaf green, deep navy outlines/text. Distinct saturated player colors with patterns or outlines for color vision accessibility. Original character with oversized hard hat, square torso, chunky hands, work boots, grout backpack and expressive face. Modular accessories and readable team color. Rounded bevels on focal objects, blocky environment, gentle AO and soft shadows, not excessive bloom. UI playful chunky sans, thick borders, tactile buttons, restrained animation, no glassmorphism or dashboard clutter. Use custom or licensed font with local fallback. No copying exact commercial game UI.
+
+## UI states
+Boot/load with progress and recovery; main menu with animated live diorama and prominent Play, Sandbox, Skins, Settings, local records; mode select if needed; tutorial micro-overlay; match HUD; pause; results; cosmetics; error; offline-ready notice. HUD: ownership %, timer, compact bot leaderboard, supply, powers/cooldowns, optional minimap, name above player. On touch use reachable thumb zones, scalable controls and safe-area padding. Provide sound sliders, quality tiers, reduced motion, shake toggle, camera sensitivity and key hints. All buttons keyboard focusable; dialogs trap/restore focus. Respect prefers-reduced-motion. Show only features that work.
+
+## Audio and shareability
+Original or licensed short Hinglish lines e.g. “Arre bhai, grout bhar denge!”, “Thekedaar aa gaya!”, “Pothole? Kahan pothole?”; spray loop, pickup, capture, impact, victory, UI clicks. Avoid copying viral recordings. Use sound rate limits, separate music/SFX/voice volume and mute. Results show score, title, duration, repairs and funny stats. Local share image/text and optional 9:16 clip recording using canvas/MediaRecorder where supported; no uploads without consent. A replay clip is a nice-to-have gated by capability, not a reason to delay a working launch. No guarantee of virality.

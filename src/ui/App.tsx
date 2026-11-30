@@ -1,0 +1,231 @@
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { Session, type Mode, type Score } from '../game/session'
+
+function Icon({ name }: { name: 'pause' | 'sound' | 'muted' | 'arrow' | 'pin' | 'bolt' | 'spray' }) {
+  return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.2"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {name === 'pause' && <path d="M9 5v14m6-14v14" />}
+    {(name === 'sound' || name === 'muted') && <path d="M3 9h4l5-4v14l-5-4H3z" />}
+    {name === 'sound' && <path d="M16 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" />}
+    {name === 'muted' && <path d="m16 10 5 5m0-5-5 5" />}
+    {name === 'arrow' && <path d="M3 12h17m-6-6 6 6-6 6" />}
+    {name === 'pin' && <><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2" /></>}
+    {name === 'bolt' && <path d="m13 2-8 12h6l-1 8 9-12h-6z" />}
+    {name === 'spray' && <path d="m5 20 2-8 6 2-2 7zM7 12l2-3 5 1 1 4-2 1m3-7 4-3m-3 6h5m-8-5 1-4" />}
+  </svg>
+}
+
+const initial: Score = { you: 0, rival: 0, supply: 100, repairs: 0, dash: 0 }
+
+function TouchControls({ session, dash }: { session: Session; dash: number }) {
+  const stick = useRef<number | null>(null)
+  const spray = useRef<number | null>(null)
+  const [thumb, setThumb] = useState({ x: 0, y: 0 })
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    if (stick.current !== event.pointerId) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    const x = event.clientX - rect.left - rect.width / 2
+    const y = event.clientY - rect.top - rect.height / 2
+    const radius = Math.max(37, Math.hypot(x, y))
+    session.controls.stick.set(x / radius, y / radius)
+    setThumb({ x: x / radius * 29, y: y / radius * 29 })
+  }
+  const endMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (stick.current !== event.pointerId) return
+    stick.current = null
+    session.controls.stick.set(0, 0)
+    setThumb({ x: 0, y: 0 })
+  }
+  const endSpray = (event: PointerEvent<HTMLButtonElement>) => {
+    if (spray.current !== event.pointerId) return
+    spray.current = null
+    session.controls.touchSpray = false
+  }
+  return <div className="touch-controls">
+    <div className="joystick" role="group" aria-label="Move and aim"
+      onPointerDown={event => {
+        if (stick.current !== null) return
+        stick.current = event.pointerId
+        event.currentTarget.setPointerCapture(event.pointerId)
+        move(event)
+      }}
+      onPointerMove={move} onPointerUp={endMove} onPointerCancel={endMove} onLostPointerCapture={endMove}>
+      <span className="joystick-thumb" style={{ transform: `translate(${thumb.x}px, ${thumb.y}px)` }} />
+      <span className="touch-label">MOVE / AIM</span>
+    </div>
+    <div className="touch-actions">
+      <button className="touch-dash" aria-label="Dash" disabled={dash > 0} onClick={() => session.controls.requestDash()}><Icon name="bolt" /></button>
+      <button className="touch-spray" aria-label="Hold to spray"
+        onPointerDown={event => {
+          if (spray.current !== null) return
+          spray.current = event.pointerId
+          event.currentTarget.setPointerCapture(event.pointerId)
+          session.controls.touchSpray = true
+        }}
+        onPointerUp={endSpray} onPointerCancel={endSpray} onLostPointerCapture={endSpray}>
+        <Icon name="spray" /> SPRAY
+      </button>
+    </div>
+  </div>
+}
+
+export function App() {
+  const host = useRef<HTMLDivElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const session = useRef<Session | null>(null)
+  const notification = useRef(0)
+  const focusAfterAction = useRef(false)
+  const playButton = useRef<HTMLButtonElement>(null)
+  const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [mode, setMode] = useState<Mode>('menu')
+  const [score, setScore] = useState(initial)
+  const [notice, setNotice] = useState('')
+  const [muted, setMuted] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  const [attempt, setAttempt] = useState(0)
+  const activeMode = useRef<Mode>('menu')
+
+  useEffect(() => {
+    let current: Session | undefined
+    let active = true
+    const announce = (message: string) => {
+      setNotice(message)
+      window.clearTimeout(notification.current)
+      notification.current = window.setTimeout(() => setNotice(''), 2200)
+    }
+    try {
+      current = new Session(host.current!, setScore, announce)
+      session.current = current
+      const created = current
+      created.load().then(() => {
+        if (!active) return
+        created.run()
+        setLoad('ready')
+      }).catch(() => { if (active) setLoad('error') })
+    } catch {
+      setLoad('error')
+    }
+    return () => {
+      active = false
+      window.clearTimeout(notification.current)
+      current?.dispose()
+      if (session.current === current) session.current = null
+    }
+  }, [attempt])
+
+  const change = useCallback((next: Mode, reset = false) => {
+    activeMode.current = next
+    session.current?.activate(next, reset)
+    if (next !== 'paused') focusAfterAction.current = true
+    setMode(next)
+    if (reset || next === 'menu') setNotice('')
+  }, [])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.repeat || activeMode.current === 'menu') return
+      event.preventDefault()
+      change(activeMode.current === 'paused' ? 'game' : 'paused')
+    }
+    const hide = () => { if (activeMode.current === 'game') change('paused') }
+    const visibility = () => { if (document.hidden) hide() }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('blur', hide)
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('blur', hide)
+      document.removeEventListener('visibilitychange', visibility)
+    }
+  }, [change])
+
+  useEffect(() => {
+    const modal = dialog.current
+    if (mode === 'paused') modal?.showModal()
+    else {
+      modal?.close()
+      if (focusAfterAction.current) {
+        if (mode === 'menu') playButton.current?.focus()
+        else host.current?.focus()
+        focusAfterAction.current = false
+      }
+    }
+  }, [mode])
+
+  function toggleSound() {
+    const next = !muted
+    if (session.current) {
+      session.current.audio.muted = next
+      if (!next) session.current.audio.unlock()
+    }
+    setMuted(next)
+  }
+
+  function changeZoom(value: number) {
+    if (session.current) session.current.zoom = value
+    setZoom(value)
+  }
+
+  return <main className={`game-shell state-${mode}`}>
+    <div className="arena" ref={host} tabIndex={-1} />
+    {load === 'error' ? <section className="error-panel" role="alert">
+      <h1>Couldn’t load Grout Nagar</h1>
+      <p>Check that your browser supports WebGL 2 and that the game assets are available.</p>
+      <button className="action" onClick={() => { setLoad('loading'); setAttempt(attempt + 1) }}>Try again <Icon name="arrow" /></button>
+    </section> : mode === 'menu' ? <>
+      <section className="menu">
+        <div className="menu-main">
+          <div className="location"><Icon name="pin" /> GROUT NAGAR</div>
+          <h1>GROUT<span>.IO</span></h1>
+          <div className="tagline">Grout Bhar Denge!</div>
+          <p className="menu-copy">Fix the streets. Paint the town. <br />Outgrout Bunty.</p>
+          <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => change('game', true)}>
+            {load === 'ready' ? 'Play' : 'Loading the arena'} <Icon name="arrow" />
+          </button>
+          <div className="mode-note"><span className="status-dot" /> Solo practice · 1 bot rival</div>
+        </div>
+        <div className="menu-footer">
+          <span><kbd>WASD</kbd> Move</span><span><kbd>F</kbd> or click to spray</span><span><kbd>Space</kbd> Dash</span>
+        </div>
+      </section>
+    </> : <>
+      <header className="hud">
+        <div className="hud-brand">GROUT<span>.IO</span><small>GROUT NAGAR</small></div>
+        <div className="scoreboard" aria-label="Territory scoreboard">
+          <div className="entrant you"><i /><span>YOU</span><strong data-testid="your-territory">{score.you.toFixed(1)}<small>%</small></strong></div>
+          <div className="entrant rival"><i /><span>BUNTY <small>BOT</small></span><strong data-testid="bot-territory">{score.rival.toFixed(1)}<small>%</small></strong></div>
+        </div>
+        <div className="hud-actions">
+          <button className="icon-button sound-toggle" aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
+          <button className="icon-button" aria-label="Pause" onClick={() => change('paused')}><Icon name="pause" /></button>
+        </div>
+      </header>
+      <div className="bottom-hud">
+        <div className="supply-panel">
+          <div className="supply-top"><span><Icon name="spray" /> GROUT SUPPLY</span><strong data-testid="supply">{Math.floor(score.supply)}<small>/100</small></strong></div>
+          <div className={'supply-meter' + (score.supply < 25 ? ' low' : '')} role="meter" aria-label="Grout supply"
+            aria-valuenow={Math.floor(score.supply)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${score.supply}%` }} /></div>
+          <div className="supply-foot"><span><b data-testid="repairs">{score.repairs}</b> fixed</span><span>Refill at <b>＋</b> pads</span></div>
+        </div>
+        <div className="control-strip"><span><kbd>WASD</kbd> Move</span><span><kbd>F</kbd> / Click Spray</span><span className={score.dash > 0 ? 'cooling' : ''}><kbd>Space</kbd> Dash</span></div>
+      </div>
+      <div role="status" className="toast">{notice}</div>
+      {mode === 'game' && session.current && <TouchControls session={session.current} dash={score.dash} />}
+    </>}
+    <dialog ref={dialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="pause-title">
+      {mode === 'paused' && <>
+        <div className="location"><Icon name="pin" /> GROUT NAGAR</div>
+        <h2 id="pause-title">On a chai break.</h2>
+        <button className="action" autoFocus onClick={() => change('game')}>Resume <Icon name="arrow" /></button>
+        <label className="zoom-control">Camera zoom
+          <input type="range" min=".8" max="1.3" step=".01" value={1 / zoom} onChange={event => changeZoom(1 / Number(event.target.value))} />
+        </label>
+        <div className="pause-options">
+          <button onClick={() => change('game', true)}>Restart</button>
+          <button onClick={() => change('menu', true)}>Main menu</button>
+          <button aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
+        </div>
+      </>}
+    </dialog>
+  </main>
+}
