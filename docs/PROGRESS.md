@@ -4,30 +4,30 @@ Updated 30 November 2026.
 
 | Phase | Status | Evidence |
 |---|---|---|
-| 0 Scaffold | Verified | Pinned TypeScript, Vite, Three.js, React, Vitest and Playwright toolchain with npm lockfile. Clean dependency install, typecheck and production build passed. |
-| 1 Vertical slice | Verified in Chromium | Playable Grout Nagar practice arena with one active AI rival, movement, collision, follow camera, spray, claims, repairs, supply, dash, pause and restart. |
-| 2 Classic | Next | Timed match, loop capture, exposed trails, scoring and results, upgrades, configurable AI and bounded destruction. |
-| 3 Sandbox and content | Planned | Sandbox, ten powers, additional assets, audio and destruction effects. |
-| 4 UI and PWA | Planned | Final mode selection, local preferences and progress, accessibility pass, install and offline behavior. |
-| 5 Release | Planned | Hardware/browser coverage, performance measurements, accessibility QA and release package. |
+| 0 Scaffold | Verified | Pinned TypeScript, Vite, Three.js, React, Vitest and Playwright with npm lockfile. |
+| 1 Vertical slice | Verified | Original one-bot Practice, repair, direct paint, supply, dash, pause and restart are still available. |
+| 2 Classic | Verified in Chromium | Timed rounds, loop capture, contest and trail interruption, rival crews, economy, destructible barricades, standings and replay. |
+| 3 Sandbox and content | Next | Sandbox, ten powers, original skins, events and expanded audio. |
+| 4 UI and PWA | Planned | Local preferences and progress, accessibility pass, install and offline behavior. |
+| 5 Release | Planned | Hardware and browser coverage, performance measurements and release package. |
 
-## Implementation
+## Classic rules and implementation
 
-- `src/game/core/` owns the seeded, fixed-step grid simulation. Direct spray claims tiles, blocks through obstacles, and repairs potholes on capture. Territory counts use a fixed denominator. The player and bot use the same spray, protection and refill rules.
-- `src/game/render/` owns Three.js, an interpolated orthographic follow camera, animated character rigs, visual feedback, original neighborhood meshes and pooled particles. Original GLBs come from `scripts/generate-assets.mjs` using Three.js geometry and glTF export (Blender was unavailable). The asset manifest records provenance and the bundled font license.
-- `src/ui/` contains the live 3D menu, HUD, touch controls, pause dialog, zoom, mute and restart. Web Audio synthesizes short feedback sounds. The session pauses when the page loses focus or becomes hidden.
-- The starter archive had its design and checkpoint files at the root. They now live under `docs/`, matching the project links and instructions. Local Git was initialized for this checkpoint.
+- Classic defaults to 3 minutes and five bots. The menu offers 30 seconds to 5 minutes and one to 15 rivals. A fixed-step countdown gates movement. Pause and focus loss freeze the simulation. The finish locks the results and replay starts a fresh round on the same settings.
+- Leaving owned turf lays a finite-supply trail. Returning banks the trail and newly enclosed neutral or rival tiles by comparing exterior flood fills before and after closure. Nonclaimable ground stays outside the score denominator and walls alone cannot close a loop. Stepping on or spraying an exposed rival trail clears it. The rival keeps its banked turf and respawns with a supply penalty and brief protection.
+- Direct spray takes nearby edge cells from owned ground. Rival cells show pressure before they change owners. Defenders can clear that pressure by crossing a contested tile. Exact owned tile count decides rank, then repairs, the time the current tile count was reached, and stable crew order. The HUD shows leading crews and the player's rank. Results include full standings.
+- Gold pads and replenishing bags refill grout. Repairs, loop combos and trail cuts award match XP across five tool tiers. Dash breaks four striped barricades and spray rebuilds them. Only the first rebuild of each barricade pays a repair reward. Rivals plan loops, cut threats, return to their turf and seek refills using the same capture, spray and supply rules.
+- Three.js renders turf and trail/pressure in two instanced meshes. Capture spreads from the closure point with pooled particles, ripples and audio cues. Static world shadows are cached and resolution adapts during sustained slow rendering. Spawn shields, tool upgrades, combos and Hinglish callouts appear during play. The original GLBs and neighborhood remain in place.
 
 ## Verification
 
-- `npm ci` succeeded in a fresh temporary directory with the checked-in dependency manifests. Node.js 22.22.1 was used.
-- `npm run typecheck` and `npm run build` passed. The production build also entered play through `npm run preview` without failed requests or page errors in Chromium.
-- `npm test` passed 8 unit tests covering grid bounds, collision, spray, repairs, economy, dash, opposing claims, seeded AI and the fixed-step clock.
-- `npm run test:e2e` passed 2 Chromium tests using Playwright and software WebGL. They exercised keyboard and mouse play, repair, supply use, pause/resume, zoom control, mute state, restart, menu focus, simultaneous touch input, pointer cancellation and portrait-to-landscape resize. Desktop menu and gameplay, touch portrait and touch landscape screenshots were inspected from `test-results/`.
-- `npm run assets` reproduced both GLBs byte for byte as verified by SHA-256.
+- Phase 1 dependency reproducibility, production preview and byte-for-byte original GLB generation are recorded in checkpoint `937d440`.
+- `npm run typecheck`, `npm test` and `npm run build` passed. The 19 unit tests cover Practice regression, enclosure and exterior boundaries, contested turf, cut trails, respawn protection, scoring, progression, barricade collision and fixed-step match transitions. Two seeded 90-second matches were each run twice with 15 bots to check determinism, rival activity and ownership totals.
+- Four Playwright scenarios passed in Chromium with software WebGL. Coverage includes desktop loop capture, focus-loss pause and resume, results, replay, simultaneous touch controls, pointer cancellation, rotation, restart, and the original Practice flows. The desktop Classic test advances Playwright's clock in fixed increments for consistent keyboard travel. The touch round uses elapsed browser time.
+- Captured and inspected the production preview at 1280 × 720 for loop capture and results, 390 × 844 for touch portrait, and 844 × 390 for touch landscape. Playwright saves the screenshots under `test-results/`.
 
 ## Limits and next checkpoint
 
-Practice runs freely. Classic rules, Sandbox, persistent progress, install/offline features and release audio are scheduled for later phases. Browser evidence comes from Chromium on Linux with touch emulation. Physical phones, other browsers, sound quality and frame-rate targets remain unverified.
+Classic runs locally against bots on Grout Nagar. Human balance tuning, physical-device play, other browsers and frame-rate targets remain unverified. The fixed-step clock caps catch-up at half a second after a stall. The ten powers, Sandbox, persistent progression and PWA remain later milestones.
 
-Start Phase 2 with the deterministic match lifecycle and territory rules. Add a configurable timer, pause-safe finish and replay, then implement and test loop capture and trail cleanup before scaling the rival count.
+Start Phase 3 by adding Sandbox as a separate untimed ruleset using the existing movement, spray, terrain and repair systems. Add optional AI, unlimited supply, building/reset controls and a free camera, then layer in the ten powers with cooldown and interaction tests.

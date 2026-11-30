@@ -5,7 +5,7 @@ test('desktop can paint, pause, resume, mute and reset', async ({ page }, info) 
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
   await page.goto('/')
-  const play = page.getByRole('button', { name: 'Play', exact: true })
+  const play = page.getByRole('button', { name: 'Practice', exact: true })
   await expect(play).toBeEnabled()
   await page.screenshot({ path: info.outputPath('menu.png') })
   await play.click()
@@ -39,7 +39,7 @@ test('desktop can paint, pause, resume, mute and reset', async ({ page }, info) 
   await expect(page.getByTestId('supply')).toHaveText('100/100')
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await dialog.getByRole('button', { name: 'Main menu' }).click()
-  await expect(play).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Play Classic' })).toBeFocused()
   expect(errors).toEqual([])
 })
 
@@ -48,7 +48,7 @@ test.describe('touch input', () => {
 
   test('supports two thumbs, cancellation and landscape resize', async ({ page }, info) => {
     await page.goto('/')
-    await page.getByRole('button', { name: 'Play', exact: true }).tap()
+    await page.getByRole('button', { name: 'Practice', exact: true }).tap()
     const stick = (await page.getByRole('group', { name: 'Move and aim' }).boundingBox())!
     const spray = page.getByRole('button', { name: 'Hold to spray' })
     const button = (await spray.boundingBox())!

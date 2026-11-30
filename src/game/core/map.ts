@@ -29,3 +29,13 @@ export function createTerrain() {
   }
   return blocked
 }
+
+export const barricades = [[7, 15], [17, 13], [23, 9], [18, 21]] as const
+export const bags = [[5, 17], [11, 8], [20, 17], [24, 11]] as const
+
+export const neighbors = Array.from({ length: CELLS }, (_, cell) => [
+  cell % WIDTH > 0 ? cell - 1 : -1,
+  cell % WIDTH < WIDTH - 1 ? cell + 1 : -1,
+  cell >= WIDTH ? cell - WIDTH : -1,
+  cell < CELLS - WIDTH ? cell + WIDTH : -1,
+])

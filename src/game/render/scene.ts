@@ -1,15 +1,19 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { CELLS, cellAt, cellX, cellZ, potholes } from '../core/map'
-import { RANGE, type GameEvent, type Simulation, type Worker } from '../core/simulation'
+import { CELLS, bags, barricades, cellAt, cellX, cellZ, potholes } from '../core/map'
+import type { GameEvent, Simulation, Worker } from '../core/simulation'
+import { crews, tools } from '../core/classic'
+import type { Mode } from '../session'
 import { buildNeighborhood } from './neighborhood'
 
-const teams = [0xffffff, 0x22b6a5, 0xee7659]
+const teams = [0xffffff, ...crews.map(crew => crew.color)]
 const neutral = new T.Color(0xd9c7a8)
 const targetColor = new T.Color()
 const color = new T.Color()
 const paintSize = .96
-const poolSize = 120
+const poolSize = 180
+const shadowShape = new T.CircleGeometry(.60, 18)
+const shadowMaterial = new T.MeshBasicMaterial({ color: 0x45372d, transparent: true, opacity: .27, depthWrite: false })
 
 function label(text: string, tint: string) {
   const canvas = document.createElement('canvas')
@@ -45,15 +49,17 @@ class Character {
   private readonly legs: T.Object3D[]
   private readonly upper: T.Object3D
   private readonly tag: T.Sprite
-  private readonly ring: T.Mesh
+  private readonly shadow = new T.Mesh(shadowShape, shadowMaterial)
+  private readonly ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
   private gait = 0
   private stride = 0
+  private readonly tint: number
 
   constructor(model: T.Group, scene: T.Scene, index: number) {
+    this.tint = teams[index + 1]
     const body = model.clone()
     body.traverse(object => {
       if (!(object instanceof T.Mesh)) return
-      object.castShadow = true
       if (object.material.name === 'Team') {
         object.material = object.material.clone()
         object.material.color.set(teams[index + 1])
@@ -64,23 +70,32 @@ class Character {
     this.arms = [part('LeftArm'), part('RightArm')]
     this.legs = [part('LeftLeg'), part('RightLeg')]
     this.upper = part('Upper')
-    this.tag = label(index === 0 ? 'YOU' : 'BUNTY · BOT', index === 0 ? '#93f0d8' : '#ffc3aa')
+    const tagTint = new T.Color(this.tint).lerp(new T.Color(0xffffff), .52)
+    this.tag = label(index === 0 ? 'YOU' : `${crews[index].name.toUpperCase()} · BOT`, '#' + tagTint.getHexString())
     this.tag.position.y = 2.35
     this.rig.add(body, this.tag)
     this.ring = new T.Mesh(new T.RingGeometry(.6, .68, 36),
       new T.MeshBasicMaterial({ color: teams[index + 1], side: T.DoubleSide }))
     this.ring.rotation.x = -Math.PI / 2
-    scene.add(this.rig, this.ring)
+    this.shadow.rotation.x = -Math.PI / 2
+    this.shadow.scale.set(.89, .68, 1)
+    scene.add(this.rig, this.ring, this.shadow)
   }
 
-  render(actor: Worker, alpha: number, delta: number, time: number, preview: boolean) {
+  render(actor: Worker | undefined, alpha: number, delta: number, time: number, preview: boolean, shield: boolean) {
+    this.rig.visible = this.ring.visible = this.shadow.visible = !!actor && !actor.respawnAt
+    if (!actor || actor.respawnAt) return
     const x = T.MathUtils.lerp(actor.prevX, actor.x, alpha)
     const z = T.MathUtils.lerp(actor.prevZ, actor.z, alpha)
     const heading = preview && actor.id === 1 ? .54 : Math.atan2(actor.aimX, actor.aimZ)
     const difference = Math.atan2(Math.sin(heading - this.rig.rotation.y), Math.cos(heading - this.rig.rotation.y))
     this.rig.rotation.y += difference * (1 - Math.exp(-delta * 21))
     this.rig.position.set(x, .035, z)
-    this.ring.position.set(x, .073, z)
+    this.ring.position.set(x, .12, z)
+    this.shadow.position.set(x + .12, .103, z + .10)
+    this.ring.scale.setScalar(shield ? 1.23 + Math.sin(time * 8) * .09 : 1)
+    this.ring.material.color.setHex(shield ? 0xffe9a3 : this.tint)
+    this.tag.position.y = 2.35 + Math.abs(Math.sin(this.gait)) * this.stride * .055
     this.gait += delta * (actor.dashTime ? 21 : 13)
     this.stride = T.MathUtils.damp(this.stride, actor.moving ? 1 : 0, 17, delta)
     const swing = Math.sin(this.gait) * this.stride
@@ -91,6 +106,7 @@ class Character {
     this.legs[1].rotation.x = -swing * .64
     this.arms[0].rotation.x = -swing * .6
     this.arms[1].rotation.x = actor.spraying ? -1.04 + Math.sin(time * 41) * .038 : -.19 + swing * .42
+    this.arms[1].scale.setScalar(1 + actor.tier * .035)
   }
 }
 
@@ -112,7 +128,21 @@ export class GameScene {
   private readonly ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
   private readonly pointer = new T.Vector2()
   private readonly tiles: T.InstancedMesh
+  private readonly overlay: T.InstancedMesh
+  private readonly paintTeam = new Uint8Array(CELLS)
+  private readonly barricades = new Map<number, T.Group>()
+  private readonly bags = new Map<number, T.Group>()
+  private readonly ripples: { mesh: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>; age: number; reach: number }[] = []
   private readonly bubbles: T.InstancedMesh
+  private ambiance: (time: number) => void
+  private rippleIndex = 0
+  private renderTime = 0
+  private bump = 0
+  private readonly nativeRatio = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5)
+  private renderScale = 1
+  private slowFrames = 0
+  private measuredFrames = 0
+  private qualityWindow = 0
   private readonly damaged = new Map<number, T.Group>()
   private readonly fading = new Set<number>()
   private readonly particles: Particle[] = Array.from({ length: poolSize }, () => ({
@@ -137,8 +167,9 @@ export class GameScene {
     this.canvas = this.renderer.domElement
     this.canvas.setAttribute('aria-label', 'Grout Nagar 3D arena')
     host.append(this.canvas)
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
+    this.renderer.setPixelRatio(this.nativeRatio)
     this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.autoUpdate = false
     this.renderer.shadowMap.type = T.PCFShadowMap
     this.scene.background = new T.Color(0xa1b993)
     this.scene.fog = new T.Fog(0xa1b993, 33, 63)
@@ -147,11 +178,12 @@ export class GameScene {
     sun.position.set(2, 24, 10)
     sun.target.position.set(15, 0, 13)
     sun.castShadow = true
-    sun.shadow.mapSize.set(1024, 1024)
+    const shadowSize = matchMedia('(pointer: coarse)').matches ? 768 : 1024
+    sun.shadow.mapSize.set(shadowSize, shadowSize)
     Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 16, bottom: -16, near: .1, far: 50 })
     sun.shadow.normalBias = .032
     this.scene.add(sun, sun.target)
-    buildNeighborhood(this.scene)
+    this.ambiance = buildNeighborhood(this.scene)
 
     this.tiles = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1),
       new T.MeshStandardMaterial({ roughness: .88 }), CELLS)
@@ -159,6 +191,21 @@ export class GameScene {
     this.tiles.receiveShadow = true
     this.tiles.frustumCulled = false
     this.scene.add(this.tiles)
+    this.overlay = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1),
+      new T.MeshStandardMaterial({ roughness: .36 }), CELLS)
+    this.overlay.frustumCulled = false
+    this.overlay.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.scene.add(this.overlay)
+
+    this.addStreetProps()
+    const ring = new T.RingGeometry(.88, 1, 44)
+    for (let i = 0; i < 8; i++) {
+      const mesh = new T.Mesh(ring, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide }))
+      mesh.rotation.x = -Math.PI / 2
+      mesh.visible = false
+      this.ripples.push({ mesh, age: 1, reach: 1 })
+      this.scene.add(mesh)
+    }
 
     for (const [x, z] of potholes) {
       const pit = this.pit(x, z)
@@ -206,7 +253,7 @@ export class GameScene {
     mistri.visible = false
     const template = mistri.clone()
     template.visible = true
-    this.actors.push(new Character(template, this.scene, 0), new Character(template, this.scene, 1))
+    crews.forEach((_, index) => this.actors.push(new Character(template, this.scene, index)))
     auto.position.set(12.57, .207, 22.28)
     auto.rotation.y = Math.PI / 2
     auto.traverse(object => { if (object instanceof T.Mesh) object.castShadow = true })
@@ -224,22 +271,38 @@ export class GameScene {
     return target.set(x * Math.cos(yaw) + y * Math.sin(yaw), -x * Math.sin(yaw) + y * Math.cos(yaw))
   }
 
-  render(game: Simulation, alpha: number, delta: number, visualTime: number, mode: 'menu' | 'game' | 'paused', zoom: number) {
-    if (game !== this.previous) {
-      for (let i = 0; i < CELLS; i++) this.updateTile(game, i)
+  render(game: Simulation, alpha: number, delta: number, elapsed: number, visualTime: number, mode: Mode, zoom: number) {
+    const reset = game !== this.previous
+    this.renderTime = mode === 'results' ? this.renderTime + delta : game.time
+    if (reset) {
+      this.paintTeam.set(game.owner)
+      for (let cell = 0; cell < CELLS; cell++) {
+        this.updateTile(game, cell)
+        this.updateOverlay(game, cell)
+      }
       this.fading.clear()
+      this.bump = 0
       for (const particle of this.particles) particle.age = particle.life
+      for (const ripple of this.ripples) {
+        ripple.age = 1
+        ripple.mesh.visible = false
+      }
       this.previous = game
     }
-    const tilesChanged = game.dirty.size > 0 || this.fading.size > 0 || !this.initialized
+    const tilesChanged = reset || game.dirty.size > 0 || this.fading.size > 0
     for (const cell of game.dirty) {
-      this.updateTile(game, cell)
-      if (!this.motion) this.fading.add(cell)
+      this.updateOverlay(game, cell)
+      if (!this.motion && this.renderTime - game.changedAt[cell] < .34) this.fading.add(cell)
+      else this.updateTile(game, cell)
+    }
+    if (reset || game.dirty.size) {
+      this.overlay.instanceMatrix.needsUpdate = true
+      this.overlay.instanceColor!.needsUpdate = true
     }
     game.dirty.clear()
     for (const cell of this.fading) {
       this.updateTile(game, cell)
-      if (game.time - game.changedAt[cell] >= .31) this.fading.delete(cell)
+      if (this.renderTime - game.changedAt[cell] >= .34) this.fading.delete(cell)
     }
     if (tilesChanged) {
       this.tiles.instanceMatrix.needsUpdate = true
@@ -248,9 +311,12 @@ export class GameScene {
 
     const preview = mode === 'menu'
     const actor = game.workers[0]
-    const desiredSpan = preview ? (this.aspect < .85 ? 24 : 21) : zoom * (this.aspect < .85 ? 18 : 15.6)
-    const dx = preview ? 12 + (this.aspect > 1.2 ? -4.8 : 0) : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
-    const dz = preview ? 11.9 + (this.aspect < .85 ? 5 : 0) : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
+    const results = mode === 'results'
+    const desiredSpan = (preview ? (this.aspect < .85 ? 24 : 21) : results ? (this.aspect < .85 ? 27 : 23)
+      : zoom * (this.aspect < .85 ? 18 : 15.6)) - this.bump
+    this.bump = T.MathUtils.damp(this.bump, 0, 5, delta)
+    const dx = preview ? 12 + (this.aspect > 1.2 ? -4.8 : 0) : results ? 15 : T.MathUtils.lerp(actor.prevX, actor.x, alpha)
+    const dz = preview ? 11.9 + (this.aspect < .85 ? 5 : 0) : results ? 13 : T.MathUtils.lerp(actor.prevZ, actor.z, alpha) - .9
     if (!this.initialized || this.motion) {
       this.focus.set(dx, 0, dz)
       this.span = desiredSpan
@@ -265,16 +331,49 @@ export class GameScene {
     this.camera.lookAt(this.focus)
     this.camera.updateMatrixWorld()
 
-    this.actors.forEach((rig, i) => rig.render(game.workers[i], alpha, mode === 'paused' ? 0 : delta, visualTime, preview))
-    this.updateAim(game, mode === 'game')
-    this.updateParticles(game, mode === 'game' ? delta : 0)
+    const worldDelta = mode === 'paused' ? 0 : delta
+    this.actors.forEach((rig, i) => {
+      const worker = game.workers[i]
+      rig.render(worker, alpha, worldDelta, visualTime, preview, !!worker && worker.shieldUntil > game.time)
+    })
+    const active = mode === 'game' && game.phase !== 'countdown'
+    this.updateAim(game, active && !actor.respawnAt)
+    this.updateParticles(game, active || results ? worldDelta : 0)
+    this.ambiance(visualTime)
+    for (const [cell, bag] of this.bags) {
+      bag.visible = game.classic && game.bagReady[cell] <= game.time
+      bag.position.y = .08 + Math.sin(visualTime * 2.8 + cell) * .055
+      bag.rotation.y = visualTime * .72 + cell
+    }
+    for (const ripple of this.ripples) {
+      if (ripple.age >= .65) continue
+      ripple.age += worldDelta
+      const progress = Math.min(1, ripple.age / .65)
+      ripple.mesh.visible = progress < 1
+      ripple.mesh.scale.setScalar(.45 + ripple.reach * (1 - (1 - progress) ** 2))
+      ripple.mesh.material.opacity = .72 * (1 - progress)
+    }
+    if (reset) this.renderer.shadowMap.needsUpdate = true
+    if (mode === 'game' || mode === 'menu') this.adaptResolution(elapsed)
     this.renderer.render(this.scene, this.camera)
   }
 
   onEvent(event: GameEvent) {
-    if (this.motion || event.kind === 'empty') return
-    const count = event.kind === 'repair' ? 16 : event.kind === 'paint' ? 3 : 8
-    for (let i = 0; i < count; i++) this.spawn(event.x, .13, event.z, event.kind === 'repair' ? 0xffd382 : teams[event.team])
+    if (event.kind === 'break' || event.kind === 'rebuild') this.renderer.shadowMap.needsUpdate = true
+    if (this.motion || ['empty', 'countdown', 'start', 'finish'].includes(event.kind)) return
+    const capture = event.kind === 'capture'
+    const count = capture ? Math.min(40, 13 + (event.value ?? 0)) : event.kind === 'repair' ? 16
+      : event.kind === 'paint' ? 3 : event.kind === 'break' ? 18 : 8
+    const tint = event.kind === 'repair' || event.kind === 'break' || event.kind === 'pickup' ? 0xffc46b : teams[event.team]
+    for (let i = 0; i < count; i++) this.spawn(event.x, .15, event.z, tint)
+    if (capture || event.kind === 'cut' || event.kind === 'upgrade') {
+      const ripple = this.ripples[this.rippleIndex++ % this.ripples.length]
+      ripple.mesh.position.set(event.x, .14, event.z)
+      ripple.mesh.material.color.setHex(tint)
+      ripple.reach = capture ? 1.7 + Math.min(4.8, Math.sqrt(event.value ?? 0) * .55) : 1.8
+      ripple.age = 0
+      if (capture && event.team === 1) this.bump = Math.min(.68, (event.value ?? 0) * .03)
+    }
   }
 
   resetCamera() {
@@ -304,6 +403,21 @@ export class GameScene {
     })
     resources.forEach(resource => resource.dispose())
     this.scene.clear()
+  }
+
+  private adaptResolution(elapsed: number) {
+    this.qualityWindow += Math.min(.25, elapsed)
+    this.measuredFrames++
+    this.slowFrames += Number(elapsed > .044)
+    if (this.qualityWindow < .9 || this.measuredFrames < 4) return
+    const slow = this.slowFrames / this.measuredFrames
+    const scale = slow > .65 ? Math.max(.62, this.renderScale - .15)
+      : slow < .08 && this.measuredFrames > 48 ? Math.min(1, this.renderScale + .05) : this.renderScale
+    this.measuredFrames = this.slowFrames = this.qualityWindow = 0
+    if (scale !== this.renderScale) {
+      this.renderScale = scale
+      this.renderer.setPixelRatio(Math.max(.62, scale * this.nativeRatio))
+    }
   }
 
   private updateProjection() {
@@ -336,22 +450,74 @@ export class GameScene {
     return group
   }
 
+  private addStreetProps() {
+    const box = new T.BoxGeometry()
+    const wood = new T.MeshStandardMaterial({ color: 0xb15f39 })
+    const warning = new T.MeshStandardMaterial({ color: 0xffc35f })
+    const strap = new T.MeshStandardMaterial({ color: 0x6e4236 })
+    const block = (group: T.Group, material: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
+      const mesh = new T.Mesh(box, material)
+      mesh.position.set(x, y, z)
+      mesh.scale.set(w, h, d)
+      mesh.castShadow = true
+      group.add(mesh)
+    }
+    for (const [x, z] of barricades) {
+      const group = new T.Group()
+      group.position.set(x + .5, .02, z + .5)
+      for (const dx of [-.29, .29]) block(group, strap, dx, .22, 0, .14, .44, .7)
+      block(group, wood, 0, .38, 0, .88, .28, .22)
+      for (const dx of [-.29, -.1, .1, .29]) {
+        for (const dz of [-.117, .117]) block(group, warning, dx, .38, dz, .096, .195, .023)
+      }
+      this.barricades.set(cellAt(x, z), group)
+      this.scene.add(group)
+    }
+    for (const [x, z] of bags) {
+      const group = new T.Group()
+      group.position.set(x + .5, 0, z + .5)
+      block(group, warning, 0, .24, 0, .43, .45, .27)
+      block(group, wood, 0, .43, 0, .30, .09, .23)
+      for (const dz of [-.142, .142]) {
+        block(group, strap, 0, .23, dz, .23, .062, .018)
+        block(group, strap, 0, .23, dz, .062, .23, .018)
+      }
+      group.traverse(object => { object.castShadow = false })
+      this.bags.set(cellAt(x, z), group)
+      this.scene.add(group)
+    }
+  }
+
   private updateTile(game: Simulation, cell: number) {
-    const team = game.owner[cell]
-    const pit = this.damaged.get(cell)
-    if (pit) pit.visible = !!game.damage[cell]
-    const elapsed = game.time - game.changedAt[cell]
-    const age = this.motion || !team ? 1 : Math.min(elapsed / .31, 1)
+    const elapsed = this.renderTime - game.changedAt[cell]
+    if (this.motion || elapsed >= 0) this.paintTeam[cell] = game.owner[cell]
+    const team = this.paintTeam[cell]
+    const age = this.motion || elapsed < 0 ? 1 : Math.min(elapsed / .34, 1)
     const pulse = Math.sin(age * Math.PI)
-    const size = paintSize * (team && !this.motion && elapsed > 0 ? .9 + .1 * age : 1)
-    this.dummy.position.set(cellX(cell), .015 + pulse * .035, cellZ(cell))
-    this.dummy.scale.set(team ? size : 0, .029 + pulse * .034, team ? size : 0)
+    const size = paintSize * (.89 + .11 * age)
+    this.dummy.position.set(cellX(cell), .014 + pulse * .036, cellZ(cell))
+    this.dummy.scale.set(team ? size : 0, .030 + pulse * .05, team ? size : 0)
     this.dummy.updateMatrix()
     this.tiles.setMatrixAt(cell, this.dummy.matrix)
-    const shade = ((cell * 31) % 7) / 145
-    targetColor.setHex(teams[team]).multiplyScalar(.89 + shade)
-    color.copy(neutral).lerp(targetColor, .62 + age * .38)
+    const shade = ((cell * 31) % 7) / 100
+    targetColor.setHex(teams[team]).multiplyScalar(.88 + shade)
+    color.copy(neutral).lerp(targetColor, .70 + age * .30)
     this.tiles.setColorAt(cell, color)
+  }
+
+  private updateOverlay(game: Simulation, cell: number) {
+    const pit = this.damaged.get(cell)
+    if (pit) pit.visible = !!game.damage[cell]
+    const barricade = this.barricades.get(cell)
+    if (barricade) barricade.visible = game.props[cell] === 1
+    const exposed = game.territory.trail[cell]
+    const pressure = game.territory.pressure[cell]
+    this.dummy.position.set(cellX(cell), .077, cellZ(cell))
+    this.dummy.scale.set(exposed ? .61 : pressure ? .83 : 0, .065, exposed ? .61 : pressure ? .23 : 0)
+    this.dummy.updateMatrix()
+    this.overlay.setMatrixAt(cell, this.dummy.matrix)
+    color.setHex(teams[exposed || pressure]).lerp(neutral, exposed ? .21 : .07)
+    this.overlay.setColorAt(cell, color)
   }
 
   private updateAim(game: Simulation, visible: boolean) {
@@ -360,11 +526,12 @@ export class GameScene {
     let count = 0
     if (visible) {
       let end = .65
+      const range = tools[actor.tier].range
       for (let i = 0; i < 12; i++) {
-        const d = 1.05 + i * (RANGE - 1.05) / 11
+        const d = 1.05 + i * (range - 1.05) / 11
         const x = actor.x + actor.aimX * d
         const z = actor.z + actor.aimZ * d
-        if (game.blocked[cellAt(x, z)] !== 0) break
+        if (!game.passable(cellAt(x, z))) break
         end = d
         this.dummy.position.set(x, .086, z)
         this.dummy.scale.setScalar(1)

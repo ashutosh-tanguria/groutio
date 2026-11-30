@@ -13,7 +13,7 @@ export class Controls {
   private readonly target = new Vector3()
   private readonly abort = new AbortController()
   private aiming = false
-  private mouseSpray = false
+  private mousePointer: number | null = null
   private dash = false
 
   constructor(canvas: HTMLCanvasElement, active: () => boolean) {
@@ -21,7 +21,8 @@ export class Controls {
     window.addEventListener('keydown', event => {
       if (!active() || !keys.has(event.code) || (event.code === 'Space' && event.target instanceof HTMLButtonElement && event.target.matches(':focus-visible'))) return
       event.preventDefault()
-      if (event.code === 'Space' && !event.repeat) this.dash = true
+      if (event.repeat) return
+      if (event.code === 'Space') this.dash = true
       this.pressed.add(event.code)
     }, options)
     window.addEventListener('keyup', event => this.pressed.delete(event.code), options)
@@ -30,7 +31,7 @@ export class Controls {
       if (event.pointerType === 'mouse') {
         this.pointer.set(event.clientX, event.clientY)
         this.aiming = true
-        this.mouseSpray = true
+        this.mousePointer = event.pointerId
         canvas.setPointerCapture(event.pointerId)
       }
     }, options)
@@ -40,8 +41,8 @@ export class Controls {
         this.aiming = true
       }
     }, options)
-    canvas.addEventListener('pointerleave', () => { if (!this.mouseSpray) this.aiming = false }, options)
-    const release = () => { this.mouseSpray = false }
+    canvas.addEventListener('pointerleave', () => { if (this.mousePointer === null) this.aiming = false }, options)
+    const release = (event: PointerEvent) => { if (event.pointerId === this.mousePointer) this.mousePointer = null }
     window.addEventListener('pointerup', release, options)
     window.addEventListener('pointercancel', release, options)
     canvas.addEventListener('lostpointercapture', release, options)
@@ -55,7 +56,7 @@ export class Controls {
     scene.screenDirection(x, z, this.movement)
     let ax = this.movement.x
     let az = this.movement.y
-    if (this.aiming && scene.pointAt(this.pointer.x, this.pointer.y, this.target)) {
+    if (!this.touchSpray && this.stick.lengthSq() === 0 && this.aiming && scene.pointAt(this.pointer.x, this.pointer.y, this.target)) {
       ax = this.target.x - player.x
       az = this.target.z - player.z
     }
@@ -63,7 +64,7 @@ export class Controls {
     this.dash = false
     return {
       moveX: this.movement.x, moveZ: this.movement.y, aimX: ax, aimZ: az,
-      spray: this.mouseSpray || this.touchSpray || this.pressed.has('KeyF'), dash,
+      spray: this.mousePointer !== null || this.touchSpray || this.pressed.has('KeyF'), dash,
     }
   }
 
@@ -74,7 +75,8 @@ export class Controls {
   reset() {
     this.stick.set(0, 0)
     this.pressed.clear()
-    this.mouseSpray = this.touchSpray = this.aiming = this.dash = false
+    this.mousePointer = null
+    this.touchSpray = this.aiming = this.dash = false
   }
 
   dispose() {

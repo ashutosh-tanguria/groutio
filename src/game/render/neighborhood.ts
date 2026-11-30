@@ -219,4 +219,21 @@ export function buildNeighborhood(scene: T.Scene) {
     mesh.receiveShadow = true
     root.add(mesh)
   }
+
+  const steam = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0),
+    new T.MeshBasicMaterial({ color: 0xffefd7, transparent: true, opacity: .54, depthWrite: false }), 6)
+  steam.frustumCulled = false
+  root.add(steam)
+  return (time: number) => {
+    for (let i = 0; i < steam.count; i++) {
+      const age = (time * .68 + i * .17) % 1
+      dummy.position.set(5.92 + age * .55, 1.22 + age * .92, 8.61 + age * .31)
+      dummy.rotation.set(age, age * 2, 0)
+      dummy.scale.setScalar(Math.sin(age * Math.PI) * .14)
+      dummy.updateMatrix()
+      steam.setMatrixAt(i, dummy.matrix)
+    }
+    steam.instanceMatrix.needsUpdate = true
+  }
+
 }

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Session, type Mode, type Score } from '../game/session'
+import { DEFAULT_CLASSIC, RIVAL_COUNTS, ROUND_LENGTHS, tools, type ClassicOptions } from '../game/core/classic'
+import { Entrants, MatchLadder, MatchResults, MatchTimer } from './MatchHud'
 
 function Icon({ name }: { name: 'pause' | 'sound' | 'muted' | 'arrow' | 'pin' | 'bolt' | 'spray' }) {
   return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.2"
@@ -15,7 +17,10 @@ function Icon({ name }: { name: 'pause' | 'sound' | 'muted' | 'arrow' | 'pin' | 
   </svg>
 }
 
-const initial: Score = { you: 0, rival: 0, supply: 100, repairs: 0, dash: 0 }
+const initial: Score = {
+  phase: 'practice', standings: [], remaining: 0, countdown: 0, supply: 100, repairs: 0, dash: 0,
+  exposed: false, respawn: 0, shield: false, xp: 0, tier: 0, combo: 0, captured: 0, cuts: 0, bestCombo: 0,
+}
 
 function TouchControls({ session, dash }: { session: Session; dash: number }) {
   const stick = useRef<number | null>(null)
@@ -72,12 +77,14 @@ function TouchControls({ session, dash }: { session: Session; dash: number }) {
 export function App() {
   const host = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const resultDialog = useRef<HTMLDialogElement>(null)
   const session = useRef<Session | null>(null)
   const notification = useRef(0)
   const focusAfterAction = useRef(false)
   const playButton = useRef<HTMLButtonElement>(null)
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading')
   const [mode, setMode] = useState<Mode>('menu')
+  const [options, setOptions] = useState<ClassicOptions>(DEFAULT_CLASSIC)
   const [score, setScore] = useState(initial)
   const [notice, setNotice] = useState('')
   const [muted, setMuted] = useState(false)
@@ -94,7 +101,11 @@ export function App() {
       notification.current = window.setTimeout(() => setNotice(''), 2200)
     }
     try {
-      current = new Session(host.current!, setScore, announce)
+      current = new Session(host.current!, setScore, announce, () => {
+        activeMode.current = 'results'
+        setNotice('')
+        setMode('results')
+      })
       session.current = current
       const created = current
       created.load().then(() => {
@@ -113,9 +124,9 @@ export function App() {
     }
   }, [attempt])
 
-  const change = useCallback((next: Mode, reset = false) => {
+  const change = useCallback((next: Mode, reset = false, config?: ClassicOptions | null) => {
     activeMode.current = next
-    session.current?.activate(next, reset)
+    session.current?.activate(next, reset, config)
     if (next !== 'paused') focusAfterAction.current = true
     setMode(next)
     if (reset || next === 'menu') setNotice('')
@@ -123,7 +134,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.repeat || activeMode.current === 'menu') return
+      if (event.key !== 'Escape' || event.repeat || !['game', 'paused'].includes(activeMode.current)) return
       event.preventDefault()
       change(activeMode.current === 'paused' ? 'game' : 'paused')
     }
@@ -141,14 +152,16 @@ export function App() {
 
   useEffect(() => {
     const modal = dialog.current
+    if (mode !== 'paused') modal?.close()
+    if (mode !== 'results') resultDialog.current?.close()
     if (mode === 'paused') modal?.showModal()
-    else {
-      modal?.close()
-      if (focusAfterAction.current) {
-        if (mode === 'menu') playButton.current?.focus()
-        else host.current?.focus()
-        focusAfterAction.current = false
-      }
+    else if (mode === 'results') {
+      resultDialog.current?.showModal()
+      resultDialog.current?.querySelector<HTMLButtonElement>('.action')?.focus()
+    } else if (focusAfterAction.current) {
+      if (mode === 'menu') playButton.current?.focus()
+      else host.current?.focus()
+      focusAfterAction.current = false
     }
   }, [mode])
 
@@ -166,7 +179,11 @@ export function App() {
     setZoom(value)
   }
 
-  return <main className={`game-shell state-${mode}`}>
+  const classic = score.phase !== 'practice'
+  const tool = tools[score.tier]
+  const nextTool = tools[score.tier + 1]
+  const progress = nextTool ? (score.xp - tool.xp) / (nextTool.xp - tool.xp) : 1
+  return <main className={`game-shell state-${mode} ${classic ? 'classic' : 'practice'}`}>
     <div className="arena" ref={host} tabIndex={-1} />
     {load === 'error' ? <section className="error-panel" role="alert">
       <h1>Couldn’t load Grout Nagar</h1>
@@ -178,37 +195,62 @@ export function App() {
           <div className="location"><Icon name="pin" /> GROUT NAGAR</div>
           <h1>GROUT<span>.IO</span></h1>
           <div className="tagline">Grout Bhar Denge!</div>
-          <p className="menu-copy">Fix the streets. Paint the town. <br />Outgrout Bunty.</p>
-          <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => change('game', true)}>
-            {load === 'ready' ? 'Play' : 'Loading the arena'} <Icon name="arrow" />
+          <p className="menu-copy">Make a loop. Take the mohalla.</p>
+          <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => change('game', true, options)}>
+            {load === 'ready' ? 'Play Classic' : 'Loading the arena'} <Icon name="arrow" />
           </button>
-          <div className="mode-note"><span className="status-dot" /> Solo practice · 1 bot rival</div>
+          <div className="round-options">
+            <label>Round <select aria-label="Round" value={options.seconds} onChange={event => setOptions({ ...options, seconds: Number(event.target.value) })}>
+              {ROUND_LENGTHS.map(seconds => <option key={seconds} value={seconds}>{seconds < 60 ? `${seconds}s` : seconds === 90 ? '90s' : `${seconds / 60} min`}</option>)}
+            </select></label>
+            <label>Bots <select aria-label="Bots" value={options.bots} onChange={event => setOptions({ ...options, bots: Number(event.target.value) })}>
+              {RIVAL_COUNTS.map(count => <option key={count}>{count}</option>)}
+            </select></label>
+            <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, null)}>Practice</button>
+          </div>
         </div>
         <div className="menu-footer">
           <span><kbd>WASD</kbd> Move</span><span><kbd>F</kbd> or click to spray</span><span><kbd>Space</kbd> Dash</span>
         </div>
       </section>
-    </> : <>
+    </> : mode !== 'results' && <>
       <header className="hud">
         <div className="hud-brand">GROUT<span>.IO</span><small>GROUT NAGAR</small></div>
-        <div className="scoreboard" aria-label="Territory scoreboard">
-          <div className="entrant you"><i /><span>YOU</span><strong data-testid="your-territory">{score.you.toFixed(1)}<small>%</small></strong></div>
-          <div className="entrant rival"><i /><span>BUNTY <small>BOT</small></span><strong data-testid="bot-territory">{score.rival.toFixed(1)}<small>%</small></strong></div>
-        </div>
+        {classic ? <MatchTimer score={score} /> : <div className="scoreboard" aria-label="Territory scoreboard">
+          <Entrants entries={[...score.standings].sort((a, b) => a.id - b.id)} />
+        </div>}
         <div className="hud-actions">
           <button className="icon-button sound-toggle" aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
           <button className="icon-button" aria-label="Pause" onClick={() => change('paused')}><Icon name="pause" /></button>
         </div>
+        {classic && <MatchLadder entries={score.standings} />}
       </header>
       <div className="bottom-hud">
         <div className="supply-panel">
-          <div className="supply-top"><span><Icon name="spray" /> GROUT SUPPLY</span><strong data-testid="supply">{Math.floor(score.supply)}<small>/100</small></strong></div>
+          <div className="supply-top"><span><Icon name="spray" /> GROUT SUPPLY</span><strong data-testid="supply">{Math.floor(score.supply)}<small>/{tool.capacity}</small></strong></div>
           <div className={'supply-meter' + (score.supply < 25 ? ' low' : '')} role="meter" aria-label="Grout supply"
-            aria-valuenow={Math.floor(score.supply)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${score.supply}%` }} /></div>
+            aria-valuenow={Math.floor(score.supply)} aria-valuemin={0} aria-valuemax={tool.capacity}><span style={{ width: `${score.supply / tool.capacity * 100}%` }} /></div>
+          {classic && <div className="tool-tier">
+            <span>{tool.name}</span><span className="xp-pips" aria-label={nextTool ? `${score.xp} of ${nextTool.xp} XP` : 'Maximum tool tier'}>
+              {Array.from({ length: 5 }, (_, i) => <i key={i} className={i < progress * 5 ? 'filled' : ''} />)}
+            </span>
+          </div>}
           <div className="supply-foot"><span><b data-testid="repairs">{score.repairs}</b> fixed</span><span>Refill at <b>＋</b> pads</span></div>
         </div>
         <div className="control-strip"><span><kbd>WASD</kbd> Move</span><span><kbd>F</kbd> / Click Spray</span><span className={score.dash > 0 ? 'cooling' : ''}><kbd>Space</kbd> Dash</span></div>
       </div>
+      {mode === 'game' && classic && <>
+        {score.countdown > 0 ? <div className="round-signal" role="status">
+          <small>ROUND STARTS IN</small><strong key={score.countdown}>{score.countdown}</strong>
+          <span>Leave your color. Loop back to claim.</span>
+        </div> : score.respawn > 0 ? <div className="round-signal respawn" role="status">
+          <small>BACK IN</small><strong>{score.respawn.toFixed(1)}</strong>
+        </div> : <div className="round-feedback">
+          {score.exposed ? <span className="trail-warning">Trail exposed · get back to your color</span>
+            : score.shield ? <span className="shield-status">Spawn shield</span> : null}
+          {score.combo > 1 && <span className="combo">×{score.combo} combo</span>}
+        </div>}
+      </>}
       <div role="status" className="toast">{notice}</div>
       {mode === 'game' && session.current && <TouchControls session={session.current} dash={score.dash} />}
     </>}
@@ -226,6 +268,9 @@ export function App() {
           <button aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
         </div>
       </>}
+    </dialog>
+    <dialog ref={resultDialog} className="result-menu" onCancel={event => event.preventDefault()} aria-labelledby="result-title">
+      {mode === 'results' && <MatchResults score={score} replay={() => change('game', true)} menu={() => change('menu', true)} />}
     </dialog>
   </main>
 }

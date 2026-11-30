@@ -3,7 +3,7 @@
 **If it exists, grout it.** An original colorful 3D Indian comedy territory game and physics sandbox. Play in a browser, install as a PWA where supported, no mandatory sign-in.
 
 ## Status
-The Phase 1 practice arena is playable. Claim Grout Nagar against Bunty, repair potholes for grout, and refill at the marked supply pads. See [development progress](docs/PROGRESS.md) for verified features and release scope.
+Classic is playable in Grout Nagar. Close loops, cut rival trails and win on territory against up to 15 bots. Practice keeps the original one-bot spray-and-repair rules. See [development progress](docs/PROGRESS.md) for verified features and release scope.
 
 ## Product
 Players control a blocky mistri with a grout tool. Gather supplies, fill potholes, claim colored land, upgrade and cause cartoon chaos. Classic is a 3–5 minute timed match with AI competitors; Sandbox offers unrestricted experimentation. Original Hinglish comedy and quick replayable sessions make it suitable for short gameplay clips. Gameplay must remain entertaining after the meme trend fades.
@@ -25,9 +25,9 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite and select **Play**. Move with WASD or the arrow keys, aim and hold the left mouse button to spray, dash with Space, and pause with Esc. Holding F sprays in your movement direction when the mouse is outside the arena. On touchscreens, the left stick moves and aims, while the right buttons spray and dash.
+Open the local URL printed by Vite and select **Play Classic**. Choose a 30-second, 90-second, 3-minute or 5-minute round and 1, 3, 5, 9 or 15 rivals. Move with WASD or the arrow keys, aim and hold the left mouse button to spray, dash with Space, and pause with Esc. Holding F sprays in your movement direction when the mouse is outside the arena. On touchscreens, the left stick moves and aims, while the right buttons spray and dash.
 
-Potholes award 7 grout when repaired. Stand on a gold **＋** pad to refill. Territory is scored as a percentage of claimable ground. Pause to zoom, restart, mute, or return to the menu.
+Leave your color to lay a trail, then loop back to bank the enclosed turf. Cross or spray an opponent’s exposed trail to cut it. When a rival contests your land, walk over the contested tile to clear the pressure. Spray from owned turf to reclaim nearby cells, repair potholes for grout and XP, and dash through striped barricades to clear a route. Gold **＋** pads refill grout, and supply bags give an instant top-up. The crew with the most turf when time runs out wins. Pause to zoom, mute, restart, or return to the menu.
 
 ```sh
 npm run typecheck

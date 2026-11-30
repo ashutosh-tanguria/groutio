@@ -1,10 +1,14 @@
-import { CELLS, WIDTH, cellAt, cellX, cellZ, createTerrain, depots, potholes } from './map'
+import { CELLS, bags, barricades, cellAt, cellX, cellZ, depots, neighbors, potholes } from './map'
+import {
+  COMBO_WINDOW, COUNTDOWN, DIRECT_INTERVAL, DIRECT_REACH, REPAIR_REFUND, RESPAWN_DELAY, SHIELD_TIME, SPAWN_SHIELD, STEP, TRAIL_COST,
+  crews, tools, type ClassicOptions, type Phase, type Standing,
+} from './classic'
+import { ClassicRival } from './rival'
+import { Territory } from './territory'
 
-export const STEP = 1 / 60
-export const RANGE = 5.4
-const CAPACITY = 100
+export { STEP } from './classic'
+
 const SPRAY_INTERVAL = .085
-const BRUSH = .83
 const PROTECTION = .28
 const PLAYER_SPEED = 5.2
 const BODY_RADIUS = .31
@@ -21,7 +25,7 @@ export interface Command {
 export const idle: Command = { moveX: 0, moveZ: 0, aimX: 0, aimZ: -1, spray: false, dash: false }
 
 export interface Worker {
-  id: 1 | 2
+  id: number
   x: number
   z: number
   prevX: number
@@ -37,59 +41,139 @@ export interface Worker {
   dashX: number
   dashZ: number
   sprayCooldown: number
+  nextDirect: number
+  home: number
+  path: number[]
+  respawnAt: number
+  shieldUntil: number
+  captured: number
+  cuts: number
+  xp: number
+  tier: number
+  combo: number
+  comboUntil: number
+  bestCombo: number
+  reachedAt: number
 }
 
 export interface GameEvent {
-  kind: 'paint' | 'repair' | 'refill' | 'dash' | 'empty'
+  kind: 'paint' | 'repair' | 'refill' | 'dash' | 'empty' | 'capture' | 'cut' | 'respawn'
+    | 'upgrade' | 'pickup' | 'break' | 'rebuild' | 'countdown' | 'start' | 'finish'
   x: number
   z: number
   team: number
+  value?: number
+  other?: number
 }
 
-const worker = (id: 1 | 2, x: number, z: number): Worker => ({
+const worker = (id: number, x: number, z: number): Worker => ({
   id, x, z, prevX: x, prevZ: z, aimX: 0, aimZ: id === 1 ? -1 : 1,
-  moving: false, spraying: false, supply: CAPACITY, repairs: 0,
-  dash: 0, dashTime: 0, dashX: 0, dashZ: 0, sprayCooldown: 0,
+  moving: false, spraying: false, supply: tools[0].capacity, repairs: 0,
+  dash: 0, dashTime: 0, dashX: 0, dashZ: 0, sprayCooldown: 0, nextDirect: 0,
+  home: cellAt(x, z), path: [], respawnAt: 0, shieldUntil: 0, captured: 0, cuts: 0,
+  xp: 0, tier: 0, combo: 0, comboUntil: 0, bestCombo: 0, reachedAt: 0,
 })
 
 const finite = (n: number) => Number.isFinite(n) ? n : 0
 
 export class Simulation {
-  readonly blocked = createTerrain()
-  readonly owner = new Uint8Array(CELLS)
+  readonly territory: Territory
   readonly damage = new Uint8Array(CELLS)
-  readonly changedAt = new Float32Array(CELLS)
-  readonly counts = new Uint16Array(3)
-  readonly claimable = CELLS - this.blocked.reduce((sum, value) => sum + value, 0)
-  readonly workers = [worker(1, 10.5, 17.5), worker(2, 19.5, 7.5)] as const
-  readonly dirty = new Set<number>()
+  readonly props = new Uint8Array(CELLS)
+  private readonly rebuilt = new Uint8Array(CELLS)
+  readonly bagReady = new Float32Array(CELLS)
+  readonly workers: Worker[]
   readonly events: GameEvent[] = []
+  readonly classic: boolean
+  phase: Phase
   time = 0
+  private ticks = 0
+  private readonly duration: number
+  private readonly rivals: ClassicRival[]
+  private readonly previousCounts: Uint16Array
   private nextDecision = 0
   private nextEmpty = 0
   private target = -1
   private randomState: number
 
-  constructor(seed = 93103) {
+  constructor(seed = 93103, options?: ClassicOptions) {
+    const bots = options ? Math.round(Math.min(crews.length - 1, Math.max(0, finite(options.bots)))) : 1
+    this.classic = !!options
+    this.phase = options ? 'countdown' : 'practice'
+    this.duration = options ? Math.round(Math.min(300, Math.max(1, finite(options.seconds))) / STEP) : 0
+    this.territory = new Territory(bots + 1)
+    this.previousCounts = new Uint16Array(bots + 2)
     this.randomState = seed >>> 0
-    this.changedAt.fill(-1)
-    this.counts[0] = this.claimable
+    this.workers = crews.slice(0, bots + 1).map(({ x, z }, i) => worker(i + 1, x + .5, z + .5))
+    this.rivals = options ? this.workers.slice(1).map(actor => new ClassicRival(actor.id, () => this.random())) : []
     for (const [x, z] of potholes) this.damage[cellAt(x, z)] = 1
+    if (options) for (const [x, z] of barricades) this.props[cellAt(x, z)] = 1
     for (const actor of this.workers) {
-      const center = cellAt(actor.x, actor.z)
-      for (const offset of [-WIDTH, -1, 0, 1, WIDTH]) this.setOwner(center + offset, actor.id)
+      for (const cell of [actor.home, ...neighbors[actor.home]]) {
+        this.territory.claim(cell, actor.id, 0, options ? SPAWN_SHIELD : PROTECTION, -1)
+      }
+      actor.shieldUntil = options ? SPAWN_SHIELD : 0
     }
   }
 
+  get owner() { return this.territory.owner }
+  get blocked() { return this.territory.blocked }
+  get counts() { return this.territory.counts }
+  get claimable() { return this.territory.claimable }
+  get changedAt() { return this.territory.changedAt }
+  get dirty() { return this.territory.dirty }
+  get countdown() { return this.phase === 'countdown' ? Math.ceil(COUNTDOWN - this.ticks * STEP) : 0 }
+  get remaining() { return Math.max(0, (this.duration - (this.phase === 'countdown' ? 0 : this.ticks)) * STEP) }
+
   step(command: Command) {
-    this.time += STEP
     this.events.length = 0
+    if (this.phase === 'results') return
+    if (this.phase === 'countdown') {
+      const before = this.countdown
+      this.ticks++
+      if (this.ticks >= COUNTDOWN / STEP) {
+        this.ticks = 0
+        this.phase = 'playing'
+        this.emit('start', this.workers[0])
+      } else if (this.countdown !== before) {
+        this.emit('countdown', this.workers[0], undefined, undefined, this.countdown)
+      }
+      return
+    }
+    this.time = ++this.ticks * STEP
+    this.previousCounts.set(this.counts)
+    this.territory.expirePressure(this.time)
     this.updateWorker(this.workers[0], command, PLAYER_SPEED)
-    this.updateWorker(this.workers[1], this.aiCommand(), 3.15)
+    for (let i = 1; i < this.workers.length; i++) {
+      const actor = this.workers[i]
+      if (this.classic) {
+        const rival = this.rivals[actor.id - 2]
+        const command = actor.respawnAt ? idle : rival.command(this, actor)
+        this.updateWorker(actor, command, rival.speed)
+      } else this.updateWorker(actor, this.aiCommand(), 3.15)
+    }
+    for (const actor of this.workers) {
+      if (this.counts[actor.id] !== this.previousCounts[actor.id]) actor.reachedAt = this.ticks
+    }
+    if (this.classic && this.ticks >= this.duration) {
+      this.phase = 'results'
+      for (const actor of this.workers) {
+        this.territory.clearTrail(actor.path)
+        actor.moving = actor.spraying = false
+      }
+      this.emit('finish', this.workers[0])
+    }
   }
 
   percent(team: number) {
     return 100 * this.counts[team] / this.claimable
+  }
+
+  standings(): Standing[] {
+    return this.workers.map(({ id, repairs, reachedAt }) => ({
+      id, repairs, reachedAt, cells: this.counts[id], percent: this.percent(id), rank: 0,
+    })).sort((a, b) => b.cells - a.cells || b.repairs - a.repairs || a.reachedAt - b.reachedAt || a.id - b.id)
+      .map((entry, i) => ({ ...entry, rank: i + 1 }))
   }
 
   private random() {
@@ -97,20 +181,21 @@ export class Simulation {
     return this.randomState / 4294967296
   }
 
-  private setOwner(cell: number, team: number) {
-    this.counts[this.owner[cell]]--
-    this.owner[cell] = team
-    this.counts[team]++
-    this.changedAt[cell] = this.time
-    this.dirty.add(cell)
+  walkable(x: number, z: number, radius = BODY_RADIUS) {
+    return this.passable(cellAt(x - radius, z - radius)) && this.passable(cellAt(x + radius, z - radius))
+      && this.passable(cellAt(x - radius, z + radius)) && this.passable(cellAt(x + radius, z + radius))
   }
 
-  private walkable(x: number, z: number, radius = BODY_RADIUS) {
-    return [-radius, radius].every(dx => [-radius, radius].every(dz =>
-      this.blocked[cellAt(x + dx, z + dz)] === 0))
+  passable(cell: number) {
+    return this.blocked[cell] === 0 && this.props[cell] !== 1
   }
 
   private updateWorker(actor: Worker, command: Command, speed: number) {
+    if (actor.respawnAt) {
+      if (this.time >= actor.respawnAt) this.respawn(actor)
+      return
+    }
+    if (actor.comboUntil <= this.time) actor.combo = 0
     const mx = finite(command.moveX)
     const mz = finite(command.moveZ)
     const magnitude = Math.hypot(mx, mz)
@@ -137,14 +222,34 @@ export class Simulation {
     const burst = actor.dashTime > 0
     const dx = burst ? actor.dashX * 14 : moveX * speed
     const dz = burst ? actor.dashZ * 14 : moveZ * speed
-    if (this.walkable(actor.x + dx * STEP, actor.z)) actor.x += dx * STEP
-    if (this.walkable(actor.x, actor.z + dz * STEP)) actor.z += dz * STEP
+    const x = actor.x + dx * STEP
+    const z = actor.z + dz * STEP
+    if (burst && this.classic) this.breakProp(actor, cellAt(x + actor.dashX * BODY_RADIUS, z + actor.dashZ * BODY_RADIUS))
+    const start = cellAt(actor.x, actor.z)
+    if (this.walkable(x, actor.z)) actor.x = x
+    const middle = cellAt(actor.x, actor.z)
+    if (this.classic && middle !== start) this.cross(actor, middle, start)
+    if (actor.respawnAt) return
+    if (this.walkable(actor.x, z)) actor.z = z
+    const end = cellAt(actor.x, actor.z)
+    if (this.classic && end !== middle) this.cross(actor, end, middle)
+    if (actor.respawnAt) return
     actor.moving = Math.abs(actor.x - actor.prevX) + Math.abs(actor.z - actor.prevZ) > .001
 
     const atDepot = depots.some(depot => Math.hypot(depot.x - actor.x, depot.z - actor.z) < 1.15)
-    if (atDepot && actor.supply < CAPACITY) {
+    const capacity = tools[actor.tier].capacity
+    if (this.classic) {
+      for (const [bx, bz] of bags) {
+        const bag = cellAt(bx, bz)
+        if (end !== bag || this.bagReady[bag] > this.time || actor.supply > capacity - 12) continue
+        actor.supply = Math.min(capacity, actor.supply + 26)
+        this.bagReady[bag] = this.time + 15
+        this.emit('pickup', actor)
+      }
+    }
+    if (atDepot && actor.supply < capacity) {
       const before = actor.supply
-      actor.supply = Math.min(CAPACITY, before + 50 * STEP)
+      actor.supply = Math.min(capacity, before + 50 * STEP)
       if (Math.floor(before / 20) !== Math.floor(actor.supply / 20)) this.emit('refill', actor)
     }
     actor.sprayCooldown = Math.max(0, actor.sprayCooldown - STEP)
@@ -159,9 +264,11 @@ export class Simulation {
   }
 
   private spray(actor: Worker) {
-    let reach = RANGE
-    for (let d = .5; d <= RANGE; d += .25) {
-      if (!this.walkable(actor.x + actor.aimX * d, actor.z + actor.aimZ * d, .04)) {
+    const { brush, range } = tools[actor.tier]
+    let reach: number = range
+    for (let d = .5; d <= range; d += .25) {
+      const hit = cellAt(actor.x + actor.aimX * d, actor.z + actor.aimZ * d)
+      if (!this.passable(hit)) {
         reach = d - .25
         break
       }
@@ -169,32 +276,169 @@ export class Simulation {
     for (let z = Math.floor(actor.z - reach - 1); z <= actor.z + reach + 1; z++) {
       for (let x = Math.floor(actor.x - reach - 1); x <= actor.x + reach + 1; x++) {
         const cell = cellAt(x, z)
-        if (this.blocked[cell] !== 0 || this.owner[cell] === actor.id || actor.supply < 1) continue
+        if (this.blocked[cell] !== 0 || actor.supply < 1) continue
         const dx = x + .5 - actor.x
         const dz = z + .5 - actor.z
         const along = dx * actor.aimX + dz * actor.aimZ
         const across = Math.abs(dx * actor.aimZ - dz * actor.aimX)
-        if (along < -.18 || along > reach || across > BRUSH || !this.clearLine(actor.x, actor.z, x + .5, z + .5)) continue
-        if (this.owner[cell] && this.time - this.changedAt[cell] < PROTECTION) continue
-        const repair = this.damage[cell] !== 0
-        actor.supply--
-        this.setOwner(cell, actor.id)
-        if (repair) {
-          this.damage[cell] = 0
-          actor.repairs++
-          actor.supply = Math.min(CAPACITY, actor.supply + 7)
+        if (along < -.18 || along > reach || across > brush || !this.clearLine(actor.x, actor.z, x + .5, z + .5)) continue
+        if (this.classic) {
+          if (this.cutTrail(actor, cell)) {
+            actor.supply--
+            continue
+          }
+          if (this.props[cell] === 2 && actor.supply >= 3 && !this.occupied(cell)) {
+            actor.supply -= 3
+            this.props[cell] = 1
+            this.dirty.add(cell)
+            if (!this.rebuilt[cell]) {
+              this.rebuilt[cell] = 1
+              this.repair(actor, cell, 'rebuild')
+            } else this.emit('rebuild', actor, x + .5, z + .5)
+            continue
+          }
+          if (this.damage[cell]) {
+            actor.supply--
+            this.repair(actor, cell)
+            continue
+          }
+          if (this.time < actor.nextDirect || along > DIRECT_REACH || actor.path.length || this.owner[cellAt(actor.x, actor.z)] !== actor.id
+            || this.territory.trail[cell] || !neighbors[cell].some(next => this.owner[next] === actor.id)) continue
         }
-        this.emit(repair ? 'repair' : 'paint', actor, x + .5, z + .5)
+        if (this.owner[cell] === actor.id || this.time < this.territory.protectedUntil[cell]) continue
+        if (this.classic) actor.nextDirect = this.time + DIRECT_INTERVAL
+        if (this.classic && this.owner[cell] && !this.territory.pressureTile(cell, actor.id, this.time)) {
+          actor.supply--
+          continue
+        }
+        actor.supply--
+        this.claim(actor, cell)
       }
     }
   }
 
-  private clearLine(x: number, z: number, tx: number, tz: number) {
+  clearLine(x: number, z: number, tx: number, tz: number) {
     const steps = Math.ceil(Math.hypot(tx - x, tz - z) * 4)
     for (let i = 1; i < steps; i++) {
-      if (this.blocked[cellAt(x + (tx - x) * i / steps, z + (tz - z) * i / steps)] !== 0) return false
+      if (!this.passable(cellAt(x + (tx - x) * i / steps, z + (tz - z) * i / steps))) return false
     }
     return true
+  }
+
+  private cross(actor: Worker, cell: number, from: number) {
+    this.cutTrail(actor, cell)
+    const { trail } = this.territory
+    if (this.owner[cell] === actor.id) {
+      this.territory.clearPressure(cell)
+      if (actor.path.length) this.capture(actor, cell)
+      return
+    }
+    if (trail[cell] === actor.id || !actor.path.length && this.owner[from] !== actor.id) return
+    if (trail[cell] || actor.supply < TRAIL_COST) {
+      if (actor.path.length) this.knockOut(actor)
+      return
+    }
+    actor.supply -= TRAIL_COST
+    this.territory.markTrail(cell, actor.id)
+    actor.path.push(cell)
+  }
+
+  private capture(actor: Worker, end: number) {
+    const cells = this.territory.closeLoop(actor.id, actor.path)
+    this.territory.clearTrail(actor.path)
+    let earned = 0
+    for (const cell of cells) {
+      const other = this.territory.trail[cell]
+      if (other && !this.cutTrail(actor, cell)) continue
+      const delay = Math.min(.52, Math.hypot(cellX(cell) - cellX(end), cellZ(cell) - cellZ(end)) * .034)
+      if (this.claim(actor, cell, delay)) earned++
+    }
+    if (!earned) return
+    if (earned >= 4) {
+      actor.combo++
+      actor.comboUntil = this.time + COMBO_WINDOW
+      actor.bestCombo = Math.max(actor.combo, actor.bestCombo)
+      this.gainXp(actor, Math.ceil(earned / 2) + Math.min(3, actor.combo - 1) * 2)
+    }
+    this.emit('capture', actor, undefined, undefined, earned)
+  }
+
+  private claim(actor: Worker, cell: number, delay = 0) {
+    if (!this.territory.claim(cell, actor.id, this.time, this.classic ? SHIELD_TIME : PROTECTION, delay)) return false
+    actor.captured++
+    if (this.damage[cell]) this.repair(actor, cell)
+    else if (!delay) this.emit('paint', actor, cellX(cell), cellZ(cell))
+    return true
+  }
+
+  private repair(actor: Worker, cell: number, kind: 'repair' | 'rebuild' = 'repair') {
+    this.damage[cell] = 0
+    this.dirty.add(cell)
+    actor.repairs++
+    actor.supply = Math.min(tools[actor.tier].capacity, actor.supply + REPAIR_REFUND)
+    if (this.classic) this.gainXp(actor, 8)
+    this.emit(kind, actor, cellX(cell), cellZ(cell))
+  }
+
+  private gainXp(actor: Worker, xp: number) {
+    actor.xp += xp
+    while (actor.tier + 1 < tools.length && actor.xp >= tools[actor.tier + 1].xp) {
+      const capacity = tools[actor.tier++].capacity
+      actor.supply += tools[actor.tier].capacity - capacity
+      this.emit('upgrade', actor, undefined, undefined, actor.tier)
+    }
+  }
+
+  private cutTrail(actor: Worker, cell: number) {
+    const team = this.territory.trail[cell]
+    if (!team || team === actor.id) return false
+    const victim = this.workers[team - 1]
+    if (victim.respawnAt || this.time < victim.shieldUntil) return false
+    actor.cuts++
+    this.knockOut(victim, actor.id)
+    this.gainXp(actor, 5)
+    return true
+  }
+
+  private knockOut(actor: Worker, attacker = 0) {
+    this.territory.clearTrail(actor.path)
+    actor.respawnAt = (this.ticks + Math.round(RESPAWN_DELAY / STEP)) * STEP
+    actor.supply = Math.max(24, actor.supply * .7)
+    actor.spraying = actor.moving = false
+    actor.dashTime = actor.dash = actor.combo = 0
+    this.emit('cut', actor, undefined, undefined, undefined, attacker)
+  }
+
+  private respawn(actor: Worker) {
+    let closest = -1
+    let best = Infinity
+    for (let cell = 0; cell < CELLS; cell++) {
+      if (!this.passable(cell) || this.territory.trail[cell]) continue
+      const priority = this.owner[cell] === actor.id ? 0 : this.owner[cell] ? 1000 : 100
+      const distance = priority + Math.abs(cellX(cell) - cellX(actor.home)) + Math.abs(cellZ(cell) - cellZ(actor.home))
+      if (distance < best) {
+        best = distance
+        closest = cell
+      }
+    }
+    if (closest < 0) return
+    this.territory.claim(closest, actor.id, this.time, SHIELD_TIME)
+    actor.prevX = actor.x = cellX(closest)
+    actor.prevZ = actor.z = cellZ(closest)
+    actor.respawnAt = 0
+    actor.shieldUntil = this.time + SPAWN_SHIELD
+    this.emit('respawn', actor)
+  }
+
+  private occupied(cell: number) {
+    return this.workers.some(actor => !actor.respawnAt && Math.abs(actor.x - cellX(cell)) < .84 && Math.abs(actor.z - cellZ(cell)) < .84)
+  }
+
+  private breakProp(actor: Worker, cell: number) {
+    if (this.props[cell] !== 1) return
+    this.props[cell] = 2
+    this.dirty.add(cell)
+    this.emit('break', actor, cellX(cell), cellZ(cell))
   }
 
   private aiCommand(): Command {
@@ -224,7 +468,7 @@ export class Simulation {
     return this.target < 0 ? idle : this.steer(bot, cellX(this.target), cellZ(this.target), true, 1.9)
   }
 
-  private steer(actor: Worker, x: number, z: number, spray: boolean, stop: number): Command {
+  steer(actor: Worker, x: number, z: number, spray: boolean, stop: number): Command {
     let dx = x - actor.x
     let dz = z - actor.z
     const distance = Math.hypot(dx, dz)
@@ -243,10 +487,10 @@ export class Simulation {
         }
       }
     }
-    return { moveX: moving ? dx : 0, moveZ: moving ? dz : 0, aimX, aimZ, spray: spray && distance < RANGE, dash: false }
+    return { moveX: moving ? dx : 0, moveZ: moving ? dz : 0, aimX, aimZ, spray: spray && distance < tools[actor.tier].range, dash: false }
   }
 
-  private emit(kind: GameEvent['kind'], actor: Worker, x = actor.x, z = actor.z) {
-    this.events.push({ kind, x, z, team: actor.id })
+  private emit(kind: GameEvent['kind'], actor: Worker, x = actor.x, z = actor.z, value?: number, other?: number) {
+    this.events.push({ kind, x, z, team: actor.id, value, other })
   }
 }
