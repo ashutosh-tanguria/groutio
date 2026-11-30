@@ -9,6 +9,12 @@ const bagCells = bags.map(([x, z]) => cellAt(x, z))
 const repairCells = potholes.map(([x, z]) => cellAt(x, z))
 const distance = (a: number, b: number) => Math.abs(cellX(a) - cellX(b)) + Math.abs(cellZ(a) - cellZ(b))
 
+const riskOffsets = Array.from({ length: 81 }, (_, index) => {
+  const x = index % 9 - 4
+  const z = Math.floor(index / 9) - 4
+  return { x, z, risk: 5 - Math.abs(x) - Math.abs(z) }
+}).filter(({ risk }) => risk > 0)
+
 type Intent = 'expand' | 'recover' | 'refill' | 'intercept' | 'defend'
 type Attack = { aim: number; intercept: number }
 
@@ -149,11 +155,11 @@ export class ClassicRival {
     this.danger.fill(0)
     for (const opponent of game.workers) {
       if (opponent === actor || opponent.respawnAt) continue
-      const x = Math.floor(opponent.x), z = Math.floor(opponent.z)
-      for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
-        const cell = cellAt(x + dx, z + dz)
-        const risk = 5 - Math.abs(dx) - Math.abs(dz)
-        if (cell >= 0 && risk > this.danger[cell]) this.danger[cell] = risk
+      const x = Math.floor(opponent.x)
+      const z = Math.floor(opponent.z)
+      for (const offset of riskOffsets) {
+        const cell = cellAt(x + offset.x, z + offset.z)
+        if (cell >= 0 && offset.risk > this.danger[cell]) this.danger[cell] = offset.risk
       }
     }
   }

@@ -334,6 +334,7 @@ export class Sandbox {
 
   step() {
     for (const prop of this.props) {
+      if (!prop.vx && !prop.vz) continue
       const speed = Math.hypot(prop.vx, prop.vz)
       if (speed < .05) { prop.vx = prop.vz = 0; continue }
       this.moveProp(prop, 'x', 'vx')

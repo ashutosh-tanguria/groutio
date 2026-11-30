@@ -1,11 +1,13 @@
 import { chromium } from '@playwright/test'
 
 const baseURL = process.env.GROUT_PREVIEW ?? 'http://127.0.0.1:4179'
+const sampleURL = new URL(baseURL)
+sampleURL.searchParams.set('metrics', '1')
 const browser = await chromium.launch({ args: ['--enable-gpu', '--use-angle=vulkan', '--disable-vulkan-surface'] })
 try {
   const scenarios = process.argv.slice(2)
   for (const scenario of scenarios.length ? scenarios : ['classic', 'wave', 'giant', 'loader']) {
-    const [requested, viewport] = scenario.split(':')
+    const [requested, viewport, graphics = 'auto'] = scenario.split(':')
     const [kind, power] = requested.split('+')
     const mobile = viewport === 'touch'
     const page = await browser.newPage({
@@ -19,14 +21,21 @@ try {
     }
     const pause = () => page.getByRole('button', { name: 'Pause', exact: true }).click()
     const enter = name => page.getByRole('button', { name, exact: true }).click()
-    await page.goto(baseURL)
-    await page.getByRole('button', { name: 'Play Brainrot', exact: true }).waitFor()
+    if (graphics !== 'auto') await page.addInitScript(value => {
+      localStorage.setItem('grout.presentation', JSON.stringify({ graphics: value }))
+    }, graphics)
+    await page.goto(sampleURL.href)
+    await page.waitForFunction(() => !document.querySelector('.menu .play')?.disabled && !!document.querySelector('.menu .play'))
     const loading = await page.evaluate(() => ({
       readyMs: Math.round(performance.now()),
+      firstPaintMs: Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0),
       encodedBytes: performance.getEntriesByType('resource').reduce((bytes, entry) => bytes + entry.encodedBodySize, 0),
+      transferredBytes: performance.getEntriesByType('resource').reduce((bytes, entry) => bytes + entry.transferSize,
+        performance.getEntriesByType('navigation')[0].transferSize),
     }))
     let heapBefore
     let heapAfter
+    let firstInteractionMs
     if (kind === 'switching') {
       for (let i = 0; i < 9; i++) {
         await enter(['Play Brainrot', 'Grout ASMR', 'Sandbox'][i % 3])
@@ -37,10 +46,12 @@ try {
       }
       heapAfter = await memory()
     } else if (kind === 'brainrot') {
+      const interactionStart = await page.evaluate(() => performance.now())
       await enter('Play Brainrot')
       await page.getByRole('region', { name: 'Chaos powers' }).getByRole('button').waitFor()
       await page.keyboard.down('KeyF')
       await page.getByText('50 pts', { exact: true }).waitFor()
+      firstInteractionMs = await page.evaluate(start => Math.round(performance.now() - start), interactionStart)
       await page.keyboard.up('KeyF')
       await page.getByLabel('Active world event').waitFor()
       await page.keyboard.press('Digit1')
@@ -127,8 +138,11 @@ try {
           if (now - start < interval) { requestAnimationFrame(measure); return }
           if (moving) key('keyup', heading)
           frames.sort((a, b) => a - b)
-          resolve({ gpu, peakPowers, broken: Number(broken?.textContent ?? 0), fps: +(frames.length * 1000 / (now - start)).toFixed(1),
-            p95Ms: +frames[Math.floor((frames.length - 1) * .95)].toFixed(1),
+          const canvas = arena.querySelector('canvas')
+          const tier = canvas?.dataset.qualityTier
+          const renderer = canvas?.dataset.metrics && JSON.parse(canvas.dataset.metrics)
+          resolve({ gpu, tier, renderer, peakPowers, broken: Number(broken?.textContent ?? 0), fps: +(frames.length * 1000 / (now - start)).toFixed(1),
+            p50Ms: +frames[Math.floor((frames.length - 1) * .50)].toFixed(1), p95Ms: +frames[Math.floor((frames.length - 1) * .95)].toFixed(1),
             maxMs: +frames.at(-1).toFixed(1), over50Ms: frames.filter(ms => ms > 50).length, frames: frames.length })
         }
         requestAnimationFrame(measure)
@@ -137,7 +151,8 @@ try {
       moving: ['classic', 'classic-chaos', 'giant', 'challenge'].includes(kind) && !mobile, heading: kind === 'sandbox-break' ? 'KeyF' : 'KeyD' })
     if (touch) await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     if (kind === 'asmr' || kind === 'loader') await page.keyboard.up('KeyF')
-    console.log(JSON.stringify({ scenario, browser: browser.version(), ...loading, heapBefore, heapAfter, ...result }))
+    console.log(JSON.stringify({ scenario, browser: browser.version(), viewport: page.viewportSize(), graphics,
+      ...loading, firstInteractionMs, heapBefore, heapAfter, ...result }))
     await page.close()
   }
 } finally {

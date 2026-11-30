@@ -55,3 +55,19 @@ test('real-time Sandbox remains responsive through rests in its soundtrack', asy
   await expect(page.getByLabel('Active world event')).not.toContainText('Incoming')
   expect(errors).toEqual([])
 })
+
+test('failed required asset can be retried without retaining a canvas', async ({ page }) => {
+  await page.route('**/assets/mistri.glb', route => route.abort())
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('Couldn’t load Grout Nagar')
+  await page.unroute('**/assets/mistri.glb')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Play Brainrot' })).toBeEnabled()
+  await expect(page.locator('.arena canvas')).toHaveCount(1)
+  for (let i = 0; i < 3; i++) {
+    await page.getByRole('button', { name: 'Sandbox', exact: true }).click()
+    await page.getByRole('button', { name: 'Pause', exact: true }).click()
+    await page.getByRole('button', { name: 'Main menu' }).click()
+  }
+  await expect(page.locator('.arena canvas')).toHaveCount(1)
+})

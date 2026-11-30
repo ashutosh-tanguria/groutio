@@ -1,6 +1,6 @@
 import { groutColors } from '../core/restoration'
 import { RestorationView } from './restorationView'
-import { graphicsPresets, type GraphicsQuality } from './quality'
+import { AdaptiveQuality, adaptiveProfiles, graphicsPresets, type GraphicsQuality } from './quality'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { CELLS, bags, barricades, cellAt, cellX, cellZ, potholes } from '../core/map'
@@ -218,7 +218,8 @@ export class GameScene {
   private readonly followOffset = new T.Vector3(0, 4.8, 7.5)
   private readonly freeFocus = new T.Vector3()
   private view: CameraView = 'isometric'
-  private readonly powerViews = Array.from({ length: crews.length }, () => new PowerView(this.scene))
+  private readonly powerViews: Array<PowerView | undefined> = []
+  private readonly workers: Array<Worker | undefined> = new Array(crews.length)
   private readonly workshop: WorkshopView
   private readonly world: WorldView
   private readonly restoration: RestorationView
@@ -239,11 +240,14 @@ export class GameScene {
   private rippleIndex = 0
   private renderTime = 0
   private bump = 0
-  private readonly nativeRatio = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5)
-  private renderScale = 1
-  private slowFrames = 0
-  private measuredFrames = 0
-  private qualityWindow = 0
+  private readonly coarse = matchMedia('(pointer: coarse)').matches
+  private readonly adaptive = new AdaptiveQuality(this.coarse ? 2 : 3, 3, this.coarse ? .037 : .026)
+  private readonly modelRequests = new AbortController()
+  private resultWon = false
+  private previousMode?: Mode
+  private readonly diagnostics = new URLSearchParams(location.search).has('metrics')
+  private nextDiagnostic = 0
+  private qualityChanged = false
   private readonly cameraLead = new T.Vector2()
   private readonly patching = new Map<number, number>()
   private sprayClock = 0
@@ -258,6 +262,7 @@ export class GameScene {
   private readonly aimDots: T.InstancedMesh
   private readonly resize: ResizeObserver
   private readonly actors: Character[] = []
+  private template?: T.Group
   private particleIndex = 0
   private initialized = false
   private disposed = false
@@ -275,14 +280,13 @@ export class GameScene {
   private readonly vertical = new T.Vector3(0, 1, 0)
   private motion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, invalidate: () => void) {
     // Initialize WebGL before building scene resources so an unsupported device can recover cleanly.
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.canvas = this.renderer.domElement
     this.canvas.dataset.quality = this.quality
     this.canvas.setAttribute('aria-label', 'Grout Nagar 3D arena')
     host.append(this.canvas)
-    this.renderer.setPixelRatio(this.nativeRatio)
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.autoUpdate = false
     this.renderer.shadowMap.type = T.PCFShadowMap
@@ -293,8 +297,6 @@ export class GameScene {
     sun.position.set(2, 24, 10)
     sun.target.position.set(15, 0, 13)
     sun.castShadow = true
-    const shadowSize = matchMedia('(pointer: coarse)').matches ? 768 : 1024
-    sun.shadow.mapSize.set(shadowSize, shadowSize)
     Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 16, bottom: -16, near: .1, far: 50 })
     sun.shadow.normalBias = .032
     this.scene.add(sun, sun.target)
@@ -351,14 +353,27 @@ export class GameScene {
       this.width = w
       this.height = h
       this.resized = true
+      invalidate()
     })
     this.resize.observe(host)
+    this.applyQuality()
   }
 
-  async load() {
+  async load(progress: (count: number) => void) {
     const loader = new GLTFLoader()
     const base = import.meta.env.BASE_URL + 'assets/'
-    const results = await Promise.allSettled([loader.loadAsync(base + 'mistri.glb'), loader.loadAsync(base + 'auto.glb')])
+    let completed = 0
+    const load = async (name: string) => {
+      const response = await fetch(base + name, { signal: this.modelRequests.signal })
+      if (!response.ok) throw new Error(`Could not load ${name}`)
+      const model = await loader.parseAsync(await response.arrayBuffer(), base)
+      if (!this.disposed) progress(++completed)
+      return model
+    }
+    const timeout = window.setTimeout(() => this.modelRequests.abort(), 25_000)
+    let results
+    try { results = await Promise.allSettled([load('mistri.glb'), load('auto.glb')]) }
+    finally { window.clearTimeout(timeout) }
     for (const result of results) {
       if (result.status === 'fulfilled') this.scene.add(result.value.scene)
     }
@@ -367,11 +382,11 @@ export class GameScene {
       if (this.disposed) return
       throw new Error('The neighborhood models could not load.')
     }
-    const [mistri, auto] = results.map(result => (result as PromiseFulfilledResult<Awaited<ReturnType<typeof loader.loadAsync>>>).value.scene)
+    const [mistri, auto] = results.map(result => (result as PromiseFulfilledResult<Awaited<ReturnType<typeof load>>>).value.scene)
     mistri.visible = false
     const template = mistri.clone()
     template.visible = true
-    crews.forEach((_, index) => this.actors.push(new Character(template, this.scene, index)))
+    this.template = template
     auto.position.set(12.57, .207, 22.28)
     auto.rotation.y = Math.PI / 2
     auto.traverse(object => { if (object instanceof T.Mesh) object.castShadow = true })
@@ -384,17 +399,30 @@ export class GameScene {
     if (!shake || reduced) this.bump = 0
     if (quality === this.quality) return
     this.quality = quality
-    const preset = graphicsPresets[quality]
-    this.renderScale = preset.ratio
-    this.measuredFrames = this.slowFrames = this.qualityWindow = 0
-    this.renderer.setPixelRatio(this.nativeRatio * preset.ratio)
-    this.renderer.shadowMap.enabled = preset.shadow > 0
-    this.sun.shadow.map?.dispose()
-    this.sun.shadow.map = null
-    const size = quality === 'auto' && matchMedia('(pointer: coarse)').matches ? 768 : preset.shadow
-    this.sun.shadow.mapSize.setScalar(size)
-    this.renderer.shadowMap.needsUpdate = true
+    this.qualityChanged = true
     this.canvas.dataset.quality = quality
+  }
+
+  private get preset() {
+    return this.quality === 'auto' ? adaptiveProfiles[this.adaptive.tier] : graphicsPresets[this.quality]
+  }
+
+  private applyQuality() {
+    const preset = this.preset
+    const nativeRatio = Math.min(window.devicePixelRatio || 1, this.coarse ? 1.25 : 1.5)
+    this.renderer.setPixelRatio(nativeRatio * preset.ratio)
+    this.resized = true
+    this.renderer.shadowMap.enabled = preset.shadow > 0
+    this.sun.castShadow = preset.shadow > 0
+    if (this.sun.shadow.mapSize.x !== preset.shadow) {
+      this.sun.shadow.map?.dispose()
+      this.sun.shadow.map = null
+      this.sun.shadow.mapSize.setScalar(preset.shadow)
+    }
+    ;(this.scene.fog as T.Fog).far = preset.distance
+    this.renderer.shadowMap.needsUpdate = true
+    this.canvas.dataset.quality = this.quality
+    this.canvas.dataset.qualityTier = this.quality === 'auto' ? String(this.adaptive.tier) : this.quality
   }
 
   previewCosmetic(id?: CosmeticId, orbit = 0) {
@@ -429,6 +457,10 @@ export class GameScene {
   }
 
   render(game: Simulation, alpha: number, delta: number, elapsed: number, visualTime: number, mode: Mode, zoom: number, view: CameraView) {
+    if (this.qualityChanged) {
+      this.qualityChanged = false
+      this.applyQuality()
+    }
     if (this.resized && this.width && this.height) {
       this.resized = false
       this.aspect = this.width / this.height
@@ -437,6 +469,10 @@ export class GameScene {
       this.follow.updateProjectionMatrix()
     }
     const reset = game !== this.previous
+    if (mode === 'results' && this.previousMode !== mode) {
+      this.resultWon = !!game.casual || (game.challenge ? game.challenge.result.status === 'cleared' : game.standings()[0]?.id === 1)
+    }
+    this.previousMode = mode
     this.renderTime = mode === 'results' ? this.renderTime + delta : game.time
     if (reset) {
       this.paintTeam.set(game.owner)
@@ -532,24 +568,29 @@ export class GameScene {
       } else this.patching.set(cell, age + (mode === 'paused' ? 0 : delta))
     }
     const worldDelta = mode === 'paused' ? 0 : delta
-    const workers = game.sandbox ? new Map(game.workers.map(worker => [worker.id, worker])) : undefined
-    this.actors.forEach((rig, i) => {
-      const worker = preview && i > 0 ? undefined : workers ? workers.get(i + 1) : game.workers[i]
+    this.workers.fill(undefined)
+    for (const worker of game.workers) if (!preview || worker.id === 1) this.workers[worker.id - 1] = worker
+    for (let i = 0; i < this.workers.length; i++) {
+      const worker = this.workers[i]
+      const rig = this.actors[i] ?? (worker && this.template ? this.actors[i] = new Character(this.template, this.scene, i) : undefined)
+      if (!rig) continue
       const role = preview ? 'cosmetic' : game.sandbox && i > 0 ? game.sandbox.options.rival && i === 1 ? 'rival' : 'local' : undefined
-      this.powerViews[i].render(worker, game.time, preview, this.motion, mode === 'game' && i === 0)
+      const aiming = mode === 'game' && i === 0
+      if (worker && !preview && (worker.chaos.active || aiming && worker.chaos.offer.includes('wave'))) {
+        this.powerViews[i] ??= new PowerView(this.scene)
+      }
+      this.powerViews[i]?.render(worker, game.time, preview, this.motion, aiming)
       if (i === 0) rig.dress(costume ? this.previewSkin! : this.cosmetic)
       rig.render(worker, alpha, worldDelta, results && !this.motion ? this.renderTime : visualTime, preview,
-        !!worker && worker.shieldUntil > game.time, role, results && i === 0
-          ? (game.casual || (game.challenge ? game.challenge.result.status === 'cleared' : game.standings()[0]?.id === 1)) ? 'win' : 'loss'
-          : undefined)
-    })
+        !!worker && worker.shieldUntil > game.time, role, results && i === 0 ? this.resultWon ? 'win' : 'loss' : undefined)
+    }
     const active = mode === 'game' && game.phase !== 'countdown'
     this.updateAim(game, active && (!game.sandbox || !!game.casual) && !actor.respawnAt)
     const workshopChanged = this.workshop.render(game.sandbox, active, this.motion)
     this.world.render(game, this.motion)
     this.restoration.render(game.restoration, this.renderTime, this.motion, actor.x, actor.z)
     this.updateParticles(game, active || results ? worldDelta : 0)
-    this.ambiance(visualTime, graphicsPresets[this.quality].atmosphere)
+    this.ambiance(visualTime, this.preset.atmosphere)
     for (const [cell, bag] of this.bags) {
       bag.visible = game.classic && game.bagReady[cell] <= game.time
       bag.position.y = .08 + Math.sin(visualTime * 2.8 + cell) * .055
@@ -564,8 +605,17 @@ export class GameScene {
       ripple.mesh.material.opacity = .72 * (1 - progress)
     }
     if (reset || workshopChanged) this.renderer.shadowMap.needsUpdate = true
-    if (this.quality === 'auto' && (mode === 'game' || mode === 'menu')) this.adaptResolution(elapsed)
     this.renderer.render(this.scene, camera)
+    if (this.diagnostics && performance.now() >= this.nextDiagnostic) {
+      this.nextDiagnostic = performance.now() + 500
+      const { render, memory } = this.renderer.info
+      this.canvas.dataset.metrics = JSON.stringify({
+        calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures,
+        props: game.sandbox?.props.length ?? 0, workers: game.workers.length,
+        debris: game.sandbox?.debris.filter(chunk => chunk.life > 0).length ?? 0, particles: this.bubbles.count,
+      })
+    }
+    if (this.quality === 'auto' && (mode === 'game' || mode === 'menu') && this.adaptive.sample(elapsed)) this.qualityChanged = true
   }
 
   onEvent(event: GameEvent) {
@@ -583,7 +633,7 @@ export class GameScene {
     const count = power ? 12 : capture ? Math.min(40, 13 + (event.value ?? 0)) : event.kind === 'repair' || event.kind === 'transform' ? 16
       : event.kind === 'paint' || event.kind === 'grout-stroke' ? 3 : event.kind === 'break' || event.kind === 'smash' ? 18 : 8
     const tint = event.color ? groutColors[event.color].tint : event.kind === 'repair' || event.kind === 'break' || event.kind === 'pickup' ? 0xffc46b : teams[event.team]
-    for (let i = 0; i < Math.ceil(count * graphicsPresets[this.quality].particles); i++) this.spawn(event.x, .15, event.z, tint)
+    for (let i = 0; i < Math.ceil(count * this.preset.particles); i++) this.spawn(event.x, .15, event.z, tint)
     if (this.shake && event.team === 1 && (event.kind === 'smash' || event.kind === 'shove')) this.bump = .37
     if (capture || repair || event.kind === 'cut' || event.kind === 'upgrade') {
       const ripple = this.ripples[this.rippleIndex++ % this.ripples.length]
@@ -601,8 +651,10 @@ export class GameScene {
 
   dispose() {
     this.disposed = true
+    this.modelRequests.abort()
     this.resize.disconnect()
     this.release()
+    this.renderer.forceContextLoss()
     this.renderer.dispose()
     this.canvas.remove()
   }
@@ -610,6 +662,7 @@ export class GameScene {
   private release() {
     const resources = new Set<T.BufferGeometry | T.Material | T.Texture>()
     this.scene.traverse(object => {
+      if (object instanceof T.InstancedMesh) object.dispose()
       if (object instanceof T.Mesh || object instanceof T.Sprite || object instanceof T.Line) {
         resources.add(object.geometry)
         const materials: T.Material[] = Array.isArray(object.material) ? object.material : [object.material]
@@ -622,21 +675,6 @@ export class GameScene {
     })
     resources.forEach(resource => resource.dispose())
     this.scene.clear()
-  }
-
-  private adaptResolution(elapsed: number) {
-    this.qualityWindow += Math.min(.25, elapsed)
-    this.measuredFrames++
-    this.slowFrames += Number(elapsed > .026)
-    if (this.qualityWindow < .9 || this.measuredFrames < 4) return
-    const slow = this.slowFrames / this.measuredFrames
-    const scale = slow > .18 ? Math.max(.62, this.renderScale - .15)
-      : slow < .04 && this.measuredFrames > 52 ? Math.min(1, this.renderScale + .05) : this.renderScale
-    this.measuredFrames = this.slowFrames = this.qualityWindow = 0
-    if (scale !== this.renderScale) {
-      this.renderScale = scale
-      this.renderer.setPixelRatio(Math.max(.62, scale * this.nativeRatio))
-    }
   }
 
   private updateProjection() {
@@ -778,7 +816,7 @@ export class GameScene {
   private updateParticles(game: Simulation, delta: number) {
     if (delta > 0 && !this.motion) {
       this.sprayClock += delta
-      const density = graphicsPresets[this.quality].particles
+      const density = this.preset.particles
       if (this.sprayClock >= 1 / (40 * density)) {
         this.sprayClock = 0
         const player = game.workers[0]

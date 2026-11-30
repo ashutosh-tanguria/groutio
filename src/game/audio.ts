@@ -135,7 +135,7 @@ export class GameAudio {
     if (!context || !this.output || this.voices >= 16 || level <= .001) return
     const oscillator = context.createOscillator()
     const gain = context.createGain()
-    const stereo = pan ? context.createStereoPanner() : undefined
+    const stereo = pan && typeof context.createStereoPanner === 'function' ? context.createStereoPanner() : undefined
     oscillator.type = type
     oscillator.frequency.setValueAtTime(start, time)
     oscillator.frequency.exponentialRampToValueAtTime(end, time + duration * .8)
@@ -151,6 +151,11 @@ export class GameAudio {
     oscillator.onended = () => { this.voices--; oscillator.disconnect(); gain.disconnect(); stereo?.disconnect() }
     oscillator.start(time)
     oscillator.stop(time + duration)
+  }
+
+  suspend() {
+    this.tick()
+    if (this.context?.state === 'running') void this.context.suspend().catch(() => {})
   }
 
   dispose() {

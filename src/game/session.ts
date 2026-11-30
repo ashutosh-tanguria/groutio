@@ -68,14 +68,20 @@ export class Session {
   readonly audio = new GameAudio()
   readonly controls: Controls
   mode: Mode = 'menu'
-  zoom = 1
+  private cameraZoom = 1
+  get zoom() { return this.cameraZoom }
+  set zoom(value: number) { this.cameraZoom = value; this.scheduleFrame() }
   workshopTool: SandboxTool = 'grout'
-  workshopView: CameraView = 'isometric'
+  private cameraView: CameraView = 'isometric'
+  get workshopView() { return this.cameraView }
+  set workshopView(value: CameraView) { this.cameraView = value; this.scheduleFrame() }
   private game = new Simulation()
   private options: GameOptions = DEFAULT_CLASSIC
   private readonly scene: GameScene
   private readonly clock = new FixedClock(30)
   private frame = 0
+  private ready = false
+  private readonly lifecycle = new AbortController()
   private alpha = 0
   private last = 0
   private lastReport = 0
@@ -98,21 +104,32 @@ export class Session {
     private readonly onRecord: (record: RunRecord) => { record: string; earned: AchievementId[] },
     private readonly onDiscovery: (id: SecretId) => void, private readonly onCoachDone: () => void,
     private readonly onAura: (line: string) => void) {
-    this.scene = new GameScene(host)
+    this.scene = new GameScene(host, this.scheduleFrame)
     this.controls = new Controls(this.scene.canvas, () => this.mode === 'game', () => !!this.game.sandbox, (x, y) => {
       if (this.workshopView !== 'free' || !this.game.sandbox) return false
       this.scene.dragCamera(x * this.controls.touch.cameraSensitivity, y * this.controls.touch.cameraSensitivity)
       return true
     })
+    document.addEventListener('visibilitychange', () => {
+      this.controls.reset()
+      this.clock.reset()
+      this.last = 0
+      if (document.hidden) {
+        cancelAnimationFrame(this.frame)
+        this.frame = 0
+        this.audio.suspend()
+      } else this.scheduleFrame()
+    }, { signal: this.lifecycle.signal })
   }
 
-  async load() {
-    await this.scene.load()
+  async load(progress: (count: number) => void) {
+    await this.scene.load(progress)
   }
 
   run() {
+    this.ready = true
     this.report()
-    this.frame = requestAnimationFrame(this.tick)
+    this.scheduleFrame()
   }
 
   activate(mode: Mode, restart = false, options?: GameOptions) {
@@ -122,6 +139,7 @@ export class Session {
     this.clock.reset()
     this.last = performance.now()
     if (mode === 'game') this.audio.unlock()
+    this.scheduleFrame()
     if (restart) {
       this.flushRecord()
       this.recorded = false
@@ -159,6 +177,7 @@ export class Session {
     if (this.game.challenge || this.game.casual) return
     this.options = options
     this.game.configureWorkshop(options)
+    this.scheduleFrame()
     this.report()
   }
 
@@ -168,6 +187,7 @@ export class Session {
     this.aura = settings.aura
     this.scene.configure(settings.reduced, settings.shake, cosmetic, settings.graphics)
     this.audio.configure(settings)
+    this.scheduleFrame()
     if (this.coaching !== settings.coaching) {
       this.coaching = settings.coaching
       if (settings.coaching) this.coachStep = 0
@@ -181,7 +201,10 @@ export class Session {
     this.report()
   }
 
-  previewCosmetic(id?: CosmeticId, orbit = 0) { this.scene.previewCosmetic(id, orbit) }
+  previewCosmetic(id?: CosmeticId, orbit = 0) {
+    this.scene.previewCosmetic(id, orbit)
+    this.scheduleFrame()
+  }
 
   private flushRecord() {
     const game = this.game
@@ -206,6 +229,8 @@ export class Session {
   }
 
   dispose() {
+    this.ready = false
+    this.lifecycle.abort()
     cancelAnimationFrame(this.frame)
     this.controls.dispose()
     this.scene.dispose()
@@ -325,7 +350,12 @@ export class Session {
 
   get highlightEvents(): readonly Highlight[] { return this.highlights }
 
+  private readonly scheduleFrame = () => {
+    if (this.ready && !this.frame && !document.hidden) this.frame = requestAnimationFrame(this.tick)
+  }
+
   private readonly tick = (now: number) => {
+    this.frame = 0
     const elapsed = this.last ? Math.max(0, (now - this.last) / 1000) : 1 / 60
     const delta = Math.min(elapsed, .085)
     this.last = now
@@ -361,6 +391,6 @@ export class Session {
     this.scene.render(this.game, this.alpha, delta, elapsed,
       this.motion ? 0 : this.mode === 'menu' ? now / 1000 : this.game.time, this.mode, this.zoom,
       this.game.sandbox ? this.workshopView : 'isometric')
-    this.frame = requestAnimationFrame(this.tick)
+    if (this.mode !== 'paused') this.scheduleFrame()
   }
 }

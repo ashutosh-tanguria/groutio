@@ -1,7 +1,7 @@
 import type { TouchSettings } from '../game/input/touchSettings'
 import { CasualClock, CasualResults, RestorationHud } from './CasualHud'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { Session, type GameOptions, type Mode, type Score } from '../game/session'
+import type { Session, GameOptions, Mode, Score } from '../game/session'
 import { DEFAULT_CLASSIC, RIVAL_COUNTS, ROUND_LENGTHS, tools, type ClassicOptions } from '../game/core/classic'
 import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool } from '../game/core/sandbox'
 import { Entrants, MatchLadder, MatchResults, MatchTimer } from './MatchHud'
@@ -9,10 +9,12 @@ import { difficulties, difficultyKeys, type Difficulty } from '../game/core/riva
 import { secrets } from '../game/core/secrets'
 import { challengeSpec } from '../game/core/challenges'
 import { discover, freshProfile, readProfile, recordRun, writeProfile, type Profile } from '../game/profile'
-import { ChallengeHud, ChallengeResults, HubPanel, loadPresentation, PresentationControls, savePresentation, type Hub, type Presentation } from './PhaseFour'
+import { ChallengeHud, ChallengeResults, loadPresentation, PresentationControls, savePresentation, type Hub, type Presentation } from './PhaseFour'
 import { WorldHud } from './WorldHud'
 import { ChaosHud } from './ChaosHud'
 import { WorkshopHud, WorkshopSettings } from './WorkshopHud'
+
+type HubComponent = typeof import('./HubPanel').default
 
 function Icon({ name }: { name: 'pause' | 'sound' | 'muted' | 'arrow' | 'pin' | 'bolt' | 'spray' }) {
   return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.2"
@@ -139,6 +141,7 @@ export function App() {
   const auraTimer = useRef(0)
   const focusAfterAction = useRef(false)
   const playButton = useRef<HTMLButtonElement>(null)
+  const [loadedModels, setLoadedModels] = useState(0)
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading')
   const [mode, setMode] = useState<Mode>('menu')
   const [options, setOptions] = useState<ClassicOptions>(DEFAULT_CLASSIC)
@@ -153,6 +156,17 @@ export function App() {
   const [muted, setMuted] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [hub, setHub] = useState<Hub>()
+  const [HubPanel, setHubPanel] = useState<HubComponent>()
+  const [hubError, setHubError] = useState(false)
+  useEffect(() => {
+    if (!hub || HubPanel) return
+    let active = true
+    setHubError(false)
+    void import('./HubPanel').then(module => {
+      if (active) setHubPanel(() => module.default)
+    }).catch(() => { if (active) setHubError(true) })
+    return () => { active = false }
+  }, [hub, HubPanel])
   const [profile, setProfile] = useState(readProfile)
   const profileRef = useRef(profile)
   const updateProfile = useCallback((next: Profile) => {
@@ -178,7 +192,9 @@ export function App() {
       window.clearTimeout(notification.current)
       notification.current = window.setTimeout(() => setNotice(''), 2200)
     }
-    try {
+    const start = async () => {
+      const { Session } = await import('../game/session')
+      if (!active) return
       current = new Session(host.current!, setScore, announce, () => {
         activeMode.current = 'results'
         setNotice('')
@@ -198,15 +214,13 @@ export function App() {
         auraTimer.current = window.setTimeout(() => setAura(''), 1650)
       })
       session.current = current
-      const created = current
-      created.load().then(() => {
-        if (!active) return
-        created.run()
-        setLoad('ready')
-      }).catch(() => { if (active) setLoad('error') })
-    } catch {
-      setLoad('error')
+      current.configurePresentation(presentationRef.current, profileRef.current.equipped)
+      await current.load(count => { if (active) setLoadedModels(count) })
+      if (!active) return
+      current.run()
+      setLoad('ready')
     }
+    void start().catch(() => { if (active) setLoad('error') })
     return () => {
       active = false
       window.clearTimeout(notification.current)
@@ -304,11 +318,14 @@ export function App() {
     {load === 'error' ? <section className="error-panel" role="alert">
       <h1>Couldn’t load Grout Nagar</h1>
       <p>Check that your browser supports WebGL 2 and that the game assets are available.</p>
-      <button className="action" onClick={() => { setLoad('loading'); setAttempt(attempt + 1) }}>Try again <Icon name="arrow" /></button>
-    </section> : mode === 'menu' && hub ? <HubPanel key={hub} hub={hub} session={session.current} profile={profile}
+      <button className="action" onClick={() => { setLoad('loading'); setLoadedModels(0); setAttempt(attempt + 1) }}>Try again <Icon name="arrow" /></button>
+    </section> : mode === 'menu' && hub ? HubPanel ? <HubPanel key={hub} hub={hub} session={session.current} profile={profile}
       back={() => { setHub(undefined); requestAnimationFrame(() => playButton.current?.focus()) }}
       start={config => change('game', true, config)} setProfile={updateProfile} clear={() => updateProfile(freshProfile())}
-      presentation={presentation} changeSettings={changeSettings} /> : mode === 'menu' ? <>
+      presentation={presentation} changeSettings={changeSettings} /> : <div className="hub-loading" role="status">
+        {hubError ? 'Couldn’t load this menu. Reopen the page to try again.' : 'Loading…'}
+        <button className="quiet-button" onClick={() => setHub(undefined)}>Back</button>
+      </div> : mode === 'menu' ? <>
       <section className="menu">
         <div className="menu-main">
           <div className="menu-mark"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="49" height="49" alt="" /><span>GROUT NAGAR</span></div>
@@ -318,6 +335,10 @@ export function App() {
           <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => change('game', true, { casual: 'brainrot' })}>
             {load === 'ready' ? 'Play Brainrot' : 'Loading the arena'} <Icon name="arrow" />
           </button>
+          {load === 'loading' && <div className="loading-arena" role="status">
+            {loadedModels ? 'Mistri is on the way…' : 'Grout taiyaar ho raha hai…'}
+            <progress aria-label="Arena models loaded" max={2} value={loadedModels} />
+          </div>}
           <div className="side-modes primary-modes">
             <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, options)}>Play Classic</button>
             <button className="quiet-button asmr-entry" disabled={load !== 'ready'} onClick={() => change('game', true, { casual: 'asmr' })}>Grout ASMR</button>

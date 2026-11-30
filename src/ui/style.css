@@ -847,3 +847,7 @@ select:focus-visible, summary:focus-visible { outline: 3px solid #299981; outlin
   .classic .round-feedback { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--stick-size) + 28px); max-width: 39%; }
   .sandbox .world-menu { right: max(12px, env(safe-area-inset-right)); }
 }
+
+.loading-arena { font-size: .8rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.loading-arena progress { width: 85px; accent-color: var(--gold); }
+.hub-loading { position: absolute; inset: auto auto 20px 20px; margin: 0; background: var(--paper); padding: 10px; border-radius: 8px; }
