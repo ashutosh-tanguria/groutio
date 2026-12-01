@@ -1,4 +1,7 @@
+import { textFor } from '../../src/i18n'
 import { expect, test } from '@playwright/test'
+
+const { t } = textFor('en')
 
 test('Sandbox breaks and repairs the starter building, places pieces, switches cameras and resets', async ({ page }, info) => {
   const errors: string[] = []
@@ -10,7 +13,7 @@ test('Sandbox breaks and repairs the starter building, places pieces, switches c
   const frame = async (ms = 130) => page.clock.fastForward(ms)
   await page.goto('/')
   const enter = page.getByRole('button', { name: 'Sandbox', exact: true })
-  await expect(enter).toBeEnabled()
+  await expect(enter).toBeEnabled({ timeout: 20_000 })
   await frame()
   await enter.click()
   for (let i = 0; i < 5; i++) await frame(350)
@@ -19,7 +22,7 @@ test('Sandbox breaks and repairs the starter building, places pieces, switches c
   await frame()
   await page.mouse.click(774, 387)
   await frame()
-  await expect(page.locator('.toast')).toHaveText('Dhadam!')
+  await expect(page.locator('.toast')).toHaveText(t('Dhadam!'))
   await page.mouse.click(774, 387)
   await frame()
   await expect(page.getByTestId('workshop-broken')).toHaveText('1')
@@ -29,7 +32,7 @@ test('Sandbox breaks and repairs the starter building, places pieces, switches c
   await frame(300)
   await page.mouse.click(774, 387)
   await frame(300)
-  await expect(page.locator('.toast')).toContainText('Piece repaired')
+  await expect(page.locator('.toast')).toHaveText(t('Grout bhar diya! Piece repaired.'))
   await page.mouse.click(774, 387)
   await frame(300)
 

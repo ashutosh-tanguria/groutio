@@ -24,6 +24,7 @@ test('a fresh production install can start and play all local modes offline', as
   expect(manifest.icons.some((icon: { purpose: string }) => icon.purpose === 'maskable')).toBe(true)
   await settings(page)
   await expect(page.getByText('Ready for offline play')).toBeVisible({ timeout: 20_000 })
+  expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
   await context.setOffline(true)
   await page.reload()
   await expect(page.getByRole('button', { name: 'Play Brainrot' })).toBeEnabled()

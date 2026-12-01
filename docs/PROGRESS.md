@@ -203,3 +203,9 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 
 - Bounded worker verification by declared asset size, retained hashed CSS and fonts for old tabs, and guarded the reel paint callback after cancellation. Production build and all five focused offline scenarios passed. The dependency audit returned zero advisories.
 - Remaining release evidence is in Phase 8D. See [security and privacy review](PHASE_8.md).
+
+## Phase 8D release candidate
+
+- Closed the offline readiness race and kept rolling-save feedback visible during frame-rate warnings. Clean install, production build, 130 unit tests, 39 Chromium cases in the full invocation and the remaining two on focused reruns passed. All nine offline and recording cases passed on the follow-up build.
+- Browser smoke covered Chromium, Edge, Firefox and WebKit. The [audit](PHASE_8.md) includes timings, media, screenshots and known limits. [Release instructions and testing guides](RELEASE_CANDIDATE.md)
+- Physical phones, Instagram, native installation and sharing, thermals and volunteer playtests remain pending. The next decision belongs to the owner. [Multiplayer feasibility](MULTIPLAYER_FEASIBILITY.md)

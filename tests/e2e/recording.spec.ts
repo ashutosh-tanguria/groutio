@@ -1,5 +1,8 @@
+import { textFor } from '../../src/i18n'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile, stat } from 'node:fs/promises'
+
+const { t } = textFor('en')
 
 async function inspectVideo(page: Page, path: string, mime: string) {
   return page.evaluate(async ({ bytes, mime }) => {
@@ -32,7 +35,7 @@ test('records a real Brainrot moment with game audio and exports playable canvas
   await page.keyboard.down('KeyF')
   await expect(page.getByTestId('chaos-score')).toHaveText('50 pts')
   await page.keyboard.up('KeyF')
-  await expect(page.locator('.highlight-toast')).toContainText('Broken heart? Just grout it.')
+  await expect(page.locator('.highlight-toast')).toContainText(t('Dil toota? Grout bhar denge.'))
   await page.screenshot({ path: info.outputPath('capture-in-game.png') })
   await expect(page.locator('.capture-indicator')).toContainText(/Recording · [2-9]s/)
   await page.getByRole('button', { name: 'Stop', exact: true }).click()

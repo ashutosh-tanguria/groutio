@@ -92,7 +92,8 @@ export function usePwa(ready: boolean) {
       }
       track(reg.installing)
       reg.addEventListener('updatefound', () => track(reg.installing), options)
-      if (reg.active) void check(reg.active, 'STATUS')
+      // A complete pack can precede clients.claim() on first activation.
+      if (serviceWorker.controller) void check(serviceWorker.controller, 'STATUS')
     }).catch(() => { if (!controller.signal.aborted) setOffline('incomplete') })
     return () => controller.abort()
   }, [ready])

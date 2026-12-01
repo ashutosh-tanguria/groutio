@@ -3,7 +3,7 @@
 **If it exists, grout it.** An original colorful 3D Indian comedy territory game and physics sandbox. Play in a browser without signing in.
 
 ## Status
-Brainrot, Grout ASMR, Classic, Sandbox, Practice, twelve Challenges and a rotating Daily Challenge are playable in Grout Nagar. Classic supports up to fifteen rivals, twelve powers and ten dynamic world events. Records, wardrobe unlocks and settings save on this browser. Results can be downloaded as branded PNGs. Supported browsers can record gameplay, keep clips in a local gallery and export vertical reels. See [development progress](docs/PROGRESS.md) and [Phase 7 verification](docs/PHASE_7.md).
+Brainrot, Grout ASMR, Classic, Sandbox, Practice, twelve Challenges and a rotating Daily Challenge are playable in Grout Nagar. Classic supports up to fifteen rivals, twelve powers and ten dynamic world events. Records, wardrobe unlocks and settings save on this browser. Results can be downloaded as branded PNGs. Supported browsers can record gameplay, keep clips in a local gallery and export vertical reels. The interface and subtitles support English, Hindi and Hinglish. See [development progress](docs/PROGRESS.md), [localization](docs/LOCALIZATION.md) and the [Phase 8 release candidate](docs/RELEASE_CANDIDATE.md).
 
 ## Product
 Players control a blocky mistri with a grout tool. Gather supplies, fill potholes, claim colored land, upgrade and cause cartoon chaos. Classic is a 3–5 minute timed match with AI competitors; Sandbox offers unrestricted experimentation. Original Hinglish comedy and quick replayable sessions make it suitable for short gameplay clips. Gameplay must remain entertaining after the meme trend fades.

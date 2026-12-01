@@ -82,7 +82,8 @@ export default function CapturePanel({ session, mode, open, close, suggestion, o
   return <>
     {state.active && mode === 'game' && <div className="capture-indicator">
       <span role="status">● {local(rolling ? 'Rolling' : 'Recording')} · {local(Math.floor(state.seconds))}{t("s")}</span>
-      {(state.warning || saveMessage) && <small role="status">{local(state.warning || saveMessage)}</small>}
+      {state.warning && <small role="status">{local(state.warning)}</small>}
+      {saveMessage && <small role="status">{local(saveMessage)}</small>}
       {rolling > 0 && state.available && <button disabled={saving} onClick={() => void saveLatest()}>{t("Save segment")}</button>}
       <button onClick={() => recorder.current?.finish()}>{t("Stop")}</button>
     </div>}
