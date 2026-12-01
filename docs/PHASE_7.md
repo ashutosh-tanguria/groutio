@@ -20,3 +20,11 @@ The session ranks up to 12 real events, retaining match and event IDs, simulatio
 | Silent rolling segment | Independently playable MP4 | Pending capture check |
 | Fallback | Runtime encoder checks, unsupported browsers retain gameplay and suggestions | Runtime-dependent |
 | Native sharing and physical mobile | Pending physical-device checks | Pending physical-device checks |
+
+## Local gallery and reels
+
+Clips the player saves live in IndexedDB database `grout.media`, separate from career and save backups. The gallery permits 12 clips up to 120 MiB combined, with a per-clip cap of 48 MiB and no automatic eviction. Captured drafts disappear on a new run or reload unless saved or downloaded. Saved clips are available offline within the same browser storage profile. Delete from the gallery or clear site data to remove them.
+
+Reel Creator plays the recorded pixels into a new canvas at 540 × 960, 720 × 720 or 960 × 540. Fit, centered crop, manual pan and recorded player coordinates use the same composition in preview and export. Captions and the optional wordmark are rendered locally. Exports run in real time with one encoder and optional audio routed directly from the source file. Backgrounding, cancellation and closing the editor stop the export. Filename extensions reflect the chosen container.
+
+Chromium played an independently exported 540 × 960 WebM with burnt-in caption and 48 kHz Opus. The 2.417-second sample decoded into 74 frames with a 52 ms maximum inter-frame gap and non-silent audio. Chromium also verified result-to-gallery handoff, quota error recovery, rename, offline reload and export, cancellation, retry and deletion. Video playback and reframing use captured footage. Simulation replay, alternate camera angles and time effects are open.

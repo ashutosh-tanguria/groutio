@@ -19,6 +19,8 @@ export type Clip = {
   match: string
   caption?: string
   highlight?: string
+  highlightScore?: number
+  suggestedFraming?: 'fit' | 'player'
   framing?: FramePoint[]
   gameRange?: [number, number]
 }

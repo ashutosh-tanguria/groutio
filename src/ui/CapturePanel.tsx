@@ -6,15 +6,18 @@ import type { Moment } from '../game/feedback'
 
 const stopped = { active: false, available: false, seconds: 0, warning: '' }
 
-export default function CapturePanel({ session, mode, open, close, suggestion }: {
-  session: Session; mode: Mode; open: boolean; close: () => void; suggestion?: Moment
+export default function CapturePanel({ session, mode, open, close, suggestion, onClip }: {
+  session: Session; mode: Mode; open: boolean; close: () => void; suggestion?: Moment; onClip: (clip?: Clip) => void
 }) {
   const [quality, setQuality] = useState<Quality>('light')
   const [rolling, setRolling] = useState(0)
   const [audio, setAudio] = useState(false)
-  const [clip, setClip] = useState<Clip>()
+  const [lastClip, setClip] = useState<Clip>()
+  const clip = lastClip?.match === session.recordingInfo.match ? lastClip : undefined
   const [state, setState] = useState(stopped)
   const [saving, setSaving] = useState(false)
+  const [saveMessage, setSaveMessage] = useState('')
+  const savedSegment = useRef<Blob | undefined>(undefined)
   const recorder = useRef<GameRecorder | undefined>(undefined)
   useEffect(() => () => {
     const active = recorder.current
@@ -24,6 +27,19 @@ export default function CapturePanel({ session, mode, open, close, suggestion }:
     recorder.current = undefined
   }, [session])
 
+  function describe(clip: Clip) {
+    const range = clip.gameRange
+    const moment = range && session.highlightEvents.find(event => event.match === clip.match && event.significance >= 4
+      && event.seconds >= range[0] && event.seconds <= range[1] + .1)
+    return moment ? { ...clip, caption: moment.caption, highlight: moment.spotlight, highlightScore: moment.score,
+      suggestedFraming: moment.framing } : clip
+  }
+
+  function storeDraft(clip?: Clip) {
+    setClip(clip)
+    onClip(clip)
+  }
+
   function start() {
     if (recorder.current) return
     const route = audio ? session.audio.captureOutput() : undefined
@@ -31,14 +47,15 @@ export default function CapturePanel({ session, mode, open, close, suggestion }:
       status => setState(previous => ({ ...status, warning: status.warning ?? previous.warning })), result => {
         session.detachCapture(active)
         recorder.current = undefined
-        if (result) setClip(result)
+        if (result && result.match === session.recordingInfo.match) storeDraft(describe(result))
       }, () => route?.release())
     if (!session.attachCapture(active)) {
       active.cancel()
       return
     }
     recorder.current = active
-    setClip(undefined)
+    storeDraft(undefined)
+    setSaveMessage('')
     setState({ ...stopped, active: true, warning: audio && !route ? 'Game audio unavailable. Recording silent video.' : '' })
     close()
   }
@@ -48,17 +65,22 @@ export default function CapturePanel({ session, mode, open, close, suggestion }:
     setSaving(true)
     try {
       const latest = await recorder.current?.latest()
-      if (latest) {
-        setClip(latest)
-        downloadCard(mediaFile(latest.blob, `groutio-${latest.mode}`))
-      }
+      if (!latest || latest.match !== session.recordingInfo.match || latest.blob === savedSegment.current) return
+      const moment = describe(latest)
+      storeDraft(moment)
+      const { saveClip } = await import('../game/media/library')
+      await saveClip(moment)
+      savedSegment.current = latest.blob
+      setSaveMessage('Segment saved to gallery.')
+    } catch (error) {
+      setSaveMessage(error instanceof Error ? `${error.message} Stop capture to download the segment.` : 'Save failed. Stop capture to download the segment.')
     } finally { setSaving(false) }
   }
 
   return <>
     {state.active && mode === 'game' && <div className="capture-indicator">
       <span role="status">● {rolling ? 'Rolling' : 'Recording'} · {Math.floor(state.seconds)}s</span>
-      {state.warning && <small>{state.warning}</small>}
+      {(state.warning || saveMessage) && <small role="status">{state.warning || saveMessage}</small>}
       {rolling > 0 && state.available && <button disabled={saving} onClick={() => void saveLatest()}>Save segment</button>}
       <button onClick={() => recorder.current?.finish()}>Stop</button>
     </div>}
@@ -83,7 +105,7 @@ export default function CapturePanel({ session, mode, open, close, suggestion }:
       {state.warning && <p role="status">{state.warning}</p>}
       {clip && <div className="capture-actions">
         <button onClick={() => downloadCard(mediaFile(clip.blob, `groutio-${clip.mode}`))}>Download clip</button>
-        <button onClick={() => setClip(undefined)}>Discard clip</button>
+        <button onClick={() => storeDraft(undefined)}>Discard clip</button>
       </div>}
     </section>}
     {!open && mode === 'game' && !state.active && (clip || state.warning) && <div className="capture-indicator">

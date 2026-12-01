@@ -19,9 +19,11 @@ import { WorldHud } from './WorldHud'
 import { ChaosHud } from './ChaosHud'
 import { WorkshopHud, WorkshopSettings } from './WorkshopHud'
 
+import type { Clip } from '../game/media/recorder'
 import type { Moment } from '../game/feedback'
 
 const CapturePanel = lazy(() => import('./CapturePanel'))
+const MediaGallery = lazy(() => import('./MediaGallery'))
 
 type HubComponent = typeof import('./HubPanel').default
 
@@ -150,6 +152,8 @@ export function App() {
   const auraTimer = useRef(0)
   const highlightTimer = useRef(0)
   const [suggestion, setSuggestion] = useState<Moment>()
+  const [draftClip, setDraftClip] = useState<Clip>()
+  const [galleryOpen, setGalleryOpen] = useState(false)
   const [captureOpen, setCaptureOpen] = useState(false)
   const [captureLoaded, setCaptureLoaded] = useState(false)
   const focusAfterAction = useRef(false)
@@ -208,6 +212,7 @@ export function App() {
     if (next !== 'game' || reset) setCaptureOpen(false)
     if (reset || next === 'menu') {
       setSuggestion(undefined)
+      setDraftClip(undefined)
       setNotice('')
       setAura('')
       setShowProject(true)
@@ -296,7 +301,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (recoveryDialog.current?.open || event.key !== 'Escape' || event.repeat || !['game', 'paused'].includes(activeMode.current)) return
+      if (document.querySelector('dialog.media-gallery[open]') || recoveryDialog.current?.open || event.key !== 'Escape' || event.repeat || !['game', 'paused'].includes(activeMode.current)) return
       event.preventDefault()
       change(activeMode.current === 'paused' ? 'game' : 'paused')
     }
@@ -436,6 +441,7 @@ export function App() {
             <button disabled={load !== 'ready'} onClick={() => setHub('daily')}>Daily Challenge</button>
             <button disabled={load !== 'ready'} onClick={() => setHub('cosmetics')}>Wardrobe</button>
             <button onClick={() => setHub('stats')}>Records</button>
+            <button onClick={() => setGalleryOpen(true)}>Clips</button>
             <button onClick={() => setHub('settings')}>Settings</button>
             {(pwa.canInstall || pwa.waiting) && <button onClick={() => setHub('settings')}>{pwa.waiting ? 'Update ready' : 'Install'}</button>}
           </nav>
@@ -510,7 +516,7 @@ export function App() {
       {mode === 'game' && session.current && <TouchControls settings={presentation.touch} session={session.current} calm={casual === 'asmr'} rocket={score.chaos?.active === 'rocket'} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
     </>}
     {captureLoaded && session.current ? <Suspense fallback={null}><CapturePanel session={session.current} mode={mode}
-      open={captureOpen} close={() => setCaptureOpen(false)} suggestion={suggestion} /></Suspense>
+      open={captureOpen} close={() => setCaptureOpen(false)} suggestion={suggestion} onClip={setDraftClip} /></Suspense>
       : suggestion && mode === 'game' && <div className="highlight-toast" role="status">{suggestion.caption} · Highlight detected</div>}
     <dialog ref={dialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="pause-title">
       {mode === 'paused' && <>
@@ -535,6 +541,7 @@ export function App() {
         <div className="pause-options">
           {editTools && !challenge ? <button onClick={() => confirmReset ? change('game', true) : setConfirmReset(true)}>
             {confirmReset ? 'Confirm reset' : 'Reset world'}</button> : <button onClick={() => change('game', true)}>Restart</button>}
+          <button onClick={() => setGalleryOpen(true)}>{draftClip ? 'Review recording' : 'Clips'}</button>
           <button onClick={() => change('menu', true)}>Main menu</button>
           <button aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
         </div>
@@ -553,6 +560,8 @@ export function App() {
         replay={() => change('game', true)} menu={() => change('menu', true)} /> : challenge
         ? <ChallengeResults score={score} name={profile.name} retry={() => change('game', true)} menu={() => change('menu', true)} />
         : <MatchResults score={score} name={profile.name} replay={() => change('game', true)} menu={() => change('menu', true)} />)}
+      {mode === 'results' && draftClip && <button className="quiet-button" onClick={() => setGalleryOpen(true)}>Review recording</button>}
     </dialog>
+    {galleryOpen && <Suspense fallback={null}><MediaGallery draft={draftClip} close={() => setGalleryOpen(false)} /></Suspense>}
   </main>
 }

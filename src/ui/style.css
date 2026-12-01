@@ -889,3 +889,26 @@ select:focus-visible, summary:focus-visible { outline: 3px solid #299981; outlin
 .capture-indicator span { color: #ffb0a0; }
 .highlight-toast { top: calc(123px + env(safe-area-inset-top)); pointer-events: none; max-width: min(310px, 80vw); }
 .capture-panel button, .capture-indicator button { color: inherit; background: #35483a; border: 0; padding: 5px 9px; border-radius: 6px; }
+
+.media-gallery { width: min(760px, calc(100% - 20px)); max-height: min(90dvh, 920px); overflow: auto; padding: clamp(12px, 3vw, 24px); margin: auto; border: 2px solid #21382e; border-radius: 18px; color: #192820; background: #fff4db; box-shadow: 0 8px 0 #192820; }
+.media-gallery::backdrop { background: #0d1912b8; }
+.media-gallery header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.media-gallery h2, .media-gallery p { margin: 0 0 8px; }
+.media-gallery button { min-height: 36px; border: 1px solid #254439; border-radius: 7px; padding: 5px 10px; background: #e2ead2; color: #192820; cursor: pointer; }
+.media-gallery button[aria-pressed="true"] { background: #b8d7ab; }
+.media-gallery button:disabled { opacity: .55; cursor: default; }
+.gallery-list { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 8px 0; }
+.media-gallery > video { display: block; width: 100%; max-height: min(45dvh, 380px); margin: 10px auto; background: #17231b; border-radius: 10px; }
+.reel-layout { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(220px, 1fr); gap: 14px; margin: 12px 0; }
+.reel-preview { display: grid; justify-items: center; align-content: start; gap: 8px; }
+.reel-preview video { display: none; }
+.reel-preview canvas { max-width: 100%; max-height: 48dvh; width: auto; height: auto; object-fit: contain; border-radius: 8px; }
+.reel-options, .reel-options fieldset { display: grid; align-content: start; gap: 8px; }
+.reel-options fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.reel-options label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; }
+.reel-options textarea { width: 100%; resize: vertical; }
+@media (max-width: 510px) {
+  .reel-layout { grid-template-columns: 1fr; }
+  .reel-preview canvas { max-height: 34dvh; }
+  .media-gallery button { min-height: 42px; }
+}

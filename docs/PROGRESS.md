@@ -162,3 +162,9 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - Added opt-in manual recording and independent rolling segments, canvas-only video, optional master-bus audio, adaptive safeguards and ranked game-event suggestions. Pause, visibility, restart and graphics loss finalize gameplay capture.
 - Production build/typecheck, 109 unit tests with one worker and two focused Chromium recording scenarios passed. Decoded real footage and non-silent game audio. Initial concurrent unit run hit two existing full-match timeouts and passed on retry.
 - [Phase 7](PHASE_7.md) records the capture architecture and browser coverage. Next checkpoint adds IndexedDB, result-to-clip actions and actual vertical reel export.
+
+## Phase 7B highlight gallery and reels
+
+- Added bounded local clip storage, gallery playback and management, result review, and Reel Creator with vertical, square and landscape composition. Recorded player projection supports subject-centered reframing. Export preserves audio when supported.
+- Production build/typecheck passed. Focused Chromium verified capture, gallery and actual offline vertical export with cancel/retry. Independently decoded the 540 × 960 reel, its caption and non-silent audio. The Phase 7A full Chromium run passed 30 of 31 scenarios. The post-rotation mobile pause tap timed out once and passed on its focused rerun.
+- Next checkpoint adds versioned invitations, recipient score comparisons, recent local results and mode-specific result cards. Alternate cameras and time effects remain open.
