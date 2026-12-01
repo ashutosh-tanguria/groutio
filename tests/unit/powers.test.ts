@@ -95,3 +95,21 @@ it('drives the loader through a supported workshop wall with bounded debris', ()
   expect(game.workers[0].destroyed).toBe(1)
   expect(game.sandbox!.debris.length).toBeLessThanOrEqual(72)
 })
+
+it.each(powerIds)('activates, expires and observes cooldown for %s in the workshop', id => {
+  const game = new Simulation(2, undefined, DEFAULT_SANDBOX)
+  const player = game.workers[0]
+  const command = { ...idle, power: id }
+  const radius = player.radius
+  game.step(command)
+  expect(game.events).toContainEqual(expect.objectContaining({ kind: 'power', power: id }))
+  game.step({ ...idle, power: id === 'giant' ? 'wave' : 'giant' })
+  expect(player.chaos.active?.id).toBe(id)
+  advance(game, powers[id].seconds - .1)
+  expect(player.chaos.active?.id).toBe(id)
+  advance(game, .2)
+  expect(player.chaos.active).toBeUndefined()
+  expect(player.radius).toBe(radius)
+  game.step(command)
+  expect(player.chaos.activations[id]).toBe(1)
+})

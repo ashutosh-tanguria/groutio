@@ -37,7 +37,7 @@ export function highlight(game: Simulation, event: GameEvent): Highlight | undef
   let spotlight: string = event.kind
   switch (event.kind) {
     case 'capture': if ((event.value ?? 0) < 10) return; spotlight = 'massive-capture'; break
-    case 'cut': spotlight = event.team === 1 ? 'trail-cut' : 'player-trail-lost'; break
+    case 'cut': spotlight = event.team === 1 ? 'player-trail-lost' : 'trail-cut'; break
     case 'power':
       spotlight = event.power === 'giant' ? 'transformation' : (game.workers.filter(worker => worker.chaos.active).length > 1 || world) ? 'power-combination' : 'power'
       break

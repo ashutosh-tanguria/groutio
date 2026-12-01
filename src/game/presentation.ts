@@ -1,3 +1,4 @@
+import { canWriteSave } from './localSave'
 import { isLocale, preferredLanguage, type Locale } from '../i18n'
 import { audioDefaults, type AudioMix } from './audio'
 import { decodeTouch, touchDefaults, type TouchSettings } from './input/touchSettings'
@@ -49,6 +50,7 @@ export function loadPresentation() {
 
 export function savePresentation(settings: Presentation) {
   try {
+    if (!canWriteSave(localStorage.getItem(PRESENTATION_KEY), [undefined, PRESENTATION_VERSION])) return false
     localStorage.setItem(PRESENTATION_KEY, JSON.stringify({ version: PRESENTATION_VERSION, ...settings }))
     return true
   } catch { return false }

@@ -1,3 +1,4 @@
+import { canWriteSave } from './localSave'
 import { challenges, challengeIds, dailyVersion, type ChallengeId, type ChallengeResult } from './core/challenges'
 import { powerIds, type PowerId } from './core/powers'
 import { secretIds, type SecretId } from './core/secrets'
@@ -159,8 +160,9 @@ export function readProfile(): Profile {
   try { return decodeProfile(localStorage.getItem(PROFILE_KEY)) } catch { return freshProfile() }
 }
 
-export function writeProfile(profile: Profile) {
+export function writeProfile(profile: Profile, replace = false) {
   try {
+    if (!replace && !canWriteSave(localStorage.getItem(PROFILE_KEY), [1, VERSION])) return false
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile))
     return true
   } catch { return false }

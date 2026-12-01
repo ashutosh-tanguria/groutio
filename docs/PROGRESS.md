@@ -189,3 +189,8 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 
 - Added English, Hindi and Hinglish UI, independently selectable subtitles, localized PNGs and reels, and a fingerprinted Devanagari font in the offline pack. See [localization verification](LOCALIZATION.md).
 - Production build, 117 unit tests and three offline locale scenarios passed. The follow-up browser preference and independent subtitle scenario passed. Phase 8A starts with save compatibility and event attribution.
+
+## Phase 8A functional audit
+
+- Protected incompatible or unreadable local saves from ordinary writes and fixed reversed trail-cut highlight attribution. Added lifecycle checks for all twelve powers and individual hit checks for all six ASMR projects.
+- Production build and 39 focused unit tests passed. Phase 8B follows with project labels and visual pacing. The [audit](PHASE_8.md) tracks evidence and limits.

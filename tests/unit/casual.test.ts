@@ -109,3 +109,22 @@ it('stores casual records separately without awarding Classic progression', () =
   expect(decodeProfile(JSON.stringify(result.profile)).casual.brainrot).toBe(97)
   expect(decodeProfile(JSON.stringify({ version: 2 })).casual.asmr).toBe(0)
 })
+
+it('restores all six ASMR projects with their individual hit targets', () => {
+  const game = start(11, 'asmr')
+  const restoration = game.restoration!
+  const actor = game.workers[0]
+  expect(restoration.sites.map(site => site.id)).toEqual(['mosaic', 'wall', 'pothole', 'chai', 'heart', 'moon'])
+  for (const site of restoration.sites) {
+    actor.x = site.x
+    actor.z = site.z + 1
+    actor.aimX = 0
+    actor.aimZ = -1
+    const target = { x: site.x, z: site.z }
+    for (let hit = 0; hit < restorationTypes[site.id].hits; hit++) {
+      expect(restoration.spray(actor, 1, target, () => true)).toBe(site)
+    }
+    expect(restoration.spray(actor, 2, target, () => true)).toBeUndefined()
+  }
+  expect(restoration.complete).toBe(6)
+})

@@ -13,7 +13,7 @@ export const messages = {
   "Try hardware acceleration or open this link in a browser with WebGL 2.": ["हार्डवेयर एक्सेलरेशन चालू करें या लिंक WebGL 2 वाले ब्राउज़र में खोलें।", "Hardware acceleration chalu karo ya link WebGL 2 waale browser mein kholo."],
   "Try again": ["फिर कोशिश करें", "Phir koshish karo"],
   "Reload page": ["पेज फिर खोलें", "Page phir kholo"],
-  "This browser couldn’t save some changes. Export a backup to keep your progress.": ["कुछ बदलाव सहेजे नहीं जा सके। प्रगति बचाने के लिए बैकअप डाउनलोड करें।", "Kuch badlaav save nahi hue. Apni progress ka backup le lo."],
+  "Some changes stayed in this session. Browser storage may be unavailable, unreadable or from a newer version.": ["कुछ बदलाव सिर्फ़ इस सत्र में हैं। ब्राउज़र का सेव अनुपलब्ध, अपठनीय या नए संस्करण का हो सकता है।", "Kuch badlaav sirf is session mein hain. Browser ka save unavailable, unreadable ya naye version ka ho sakta hai."],
   "Couldn’t load this menu. Reopen the page to try again.": ["यह मेन्यू नहीं खुला। पेज फिर से खोलें।", "Menu nahi khula. Page phir kholo."],
   "Loading…": ["लोड हो रहा है…", "Load ho raha hai…"],
   "Back": ["वापस", "Waapas"],

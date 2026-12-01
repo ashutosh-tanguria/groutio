@@ -202,10 +202,10 @@ export function App() {
   const [storageFailed, setStorageFailed] = useState(false)
   const [profile, setProfile] = useState(readProfile)
   const profileRef = useRef(profile)
-  const updateProfile = useCallback((next: Profile) => {
+  const updateProfile = useCallback((next: Profile, replace = false) => {
     profileRef.current = next
     setProfile(next)
-    if (!writeProfile(next)) setStorageFailed(true)
+    if (!writeProfile(next, replace)) setStorageFailed(true)
   }, [])
   const [presentation, setPresentation] = useState(loadPresentation)
   const { t, label: local } = textFor(presentation.language)
@@ -437,10 +437,10 @@ export function App() {
       <button className="quiet-button" onClick={() => location.reload()}>{t("Reload page")}</button>
     </section> : mode === 'menu' && hub ? HubPanel ? <HubPanel key={hub} hub={hub} session={session.current} profile={profile}
       back={() => { setHub(undefined); requestAnimationFrame(() => playButton.current?.focus()) }}
-      start={config => change('game', true, config)} setProfile={updateProfile} clear={() => { clearRecentRuns(); updateProfile(freshProfile()) }}
+      start={config => change('game', true, config)} setProfile={updateProfile} clear={() => { clearRecentRuns(); updateProfile(freshProfile(), true) }}
       presentation={presentation} changeSettings={changeSettings} appTools={hub === 'settings' ? <>
         <PwaControls app={pwa} />
-        {storageFailed && <p role="status">{t("This browser couldn’t save some changes. Export a backup to keep your progress.")}</p>}
+        {storageFailed && <p role="status">{t("Some changes stayed in this session. Browser storage may be unavailable, unreadable or from a newer version.")}</p>}
         <SaveBackupControls current={{ profile, presentation }} apply={backup => {
           profileRef.current = backup.profile
           presentationRef.current = backup.presentation

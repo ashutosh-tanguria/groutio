@@ -121,3 +121,21 @@ test.describe('safe areas', () => {
     expect(pause.x + pause.width).toBeLessThanOrEqual(844 - 50)
   })
 })
+
+test('preserves incompatible or corrupt saves across ordinary local writes', async ({ page }) => {
+  const originals = { 'grout.profile': '{"version":99,"future":true}', 'grout.presentation': '{invalid' }
+  await page.goto('./')
+  await page.evaluate(saves => {
+    for (const [key, raw] of Object.entries(saves)) localStorage.setItem(key, raw)
+  }, originals)
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByLabel('Name on result cards').fill('Audit')
+  await page.getByLabel('Name on result cards').press('Tab')
+  await page.getByLabel('Graphics').selectOption('low')
+  await expect(page.getByRole('status').filter({ hasText: 'Some changes stayed in this session' })).toBeVisible()
+  expect(await page.evaluate(keys => Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)])), Object.keys(originals))).toEqual(originals)
+  await page.getByRole('button', { name: 'Clear progress', exact: true }).click()
+  await page.getByRole('button', { name: 'Erase local progress', exact: true }).click()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('grout.profile')!).version)).toBe(2)
+})
