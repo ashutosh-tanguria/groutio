@@ -194,3 +194,7 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 
 - Protected incompatible or unreadable local saves from ordinary writes and fixed reversed trail-cut highlight attribution. Added lifecycle checks for all twelve powers and individual hit checks for all six ASMR projects.
 - Production build and 39 focused unit tests passed. Phase 8B follows with project labels and visual pacing. The [audit](PHASE_8.md) tracks evidence and limits.
+
+## Phase 8B presentation audit
+
+- Improved opening Brainrot guidance, quiet ASMR presentation, restoration labels and character pose transitions. Production build and both focused casually paced Chromium scenarios passed. Next checkpoint is the offline, capture, security and performance audit.

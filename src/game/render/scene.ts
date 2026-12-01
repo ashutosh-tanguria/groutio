@@ -71,6 +71,8 @@ class Character {
   private scale = 1
   private gait = 0
   private stride = 0
+  private sprayPose = 0
+  private impactPose = 0
   private readonly tint: number
 
   constructor(model: T.Group, scene: T.Scene, private index: number, locale: Locale) {
@@ -183,12 +185,14 @@ class Character {
     this.legs[0].rotation.x = swing * .64
     this.legs[1].rotation.x = -swing * .64
     this.arms[0].rotation.x = -swing * .6
-    this.arms[1].rotation.x = actor.spraying ? -1.04 + Math.sin(time * 41) * .038 : -.19 + swing * .42
+    this.sprayPose = T.MathUtils.damp(this.sprayPose, actor.spraying ? 1 : 0, 21, delta)
+    this.arms[1].rotation.x = T.MathUtils.lerp(-.19 + swing * .42, -1.04 + Math.sin(time * 41) * .038, this.sprayPose)
     if (riding || airborne > .1) {
       for (const leg of this.legs) leg.rotation.x = -.68
       this.arms[0].rotation.x = -.58
     }
-    if (reaction) this.upper.rotation.x = -.24
+    this.impactPose = T.MathUtils.damp(this.impactPose, reaction ? 1 : 0, 15, delta)
+    this.upper.rotation.x = T.MathUtils.lerp(this.upper.rotation.x, -.24, this.impactPose)
     if (outcome === 'win') {
       this.arms[0].rotation.z = -.34
       this.arms[0].rotation.x = -2.4 + Math.sin(time * 8) * .36
@@ -202,9 +206,11 @@ class Character {
       this.upper.rotation.y = Math.sin(time * 2.3) * .06
     } else this.upper.rotation.y = 0
     if (actor.reaction && actor.reaction.until > time) {
-      this.arms[0].rotation.x = actor.reaction.good ? -2.05 : -1.16
-      this.arms[1].rotation.x = actor.reaction.good ? -1.35 : -.82
-      this.head.rotation.z = actor.reaction.good ? .15 : -.21
+      const remaining = actor.reaction.until - time
+      const amount = T.MathUtils.smoothstep(Math.min(1.55 - remaining, remaining), 0, .22)
+      this.arms[0].rotation.x = T.MathUtils.lerp(this.arms[0].rotation.x, actor.reaction.good ? -2.05 : -1.16, amount)
+      this.arms[1].rotation.x = T.MathUtils.lerp(this.arms[1].rotation.x, actor.reaction.good ? -1.35 : -.82, amount)
+      this.head.rotation.z = T.MathUtils.lerp(this.head.rotation.z, actor.reaction.good ? .15 : -.21, amount)
     }
     this.arms[1].scale.setScalar(1 + actor.tier * .035)
     this.tag.visible = role !== 'local' && role !== 'cosmetic'
@@ -299,7 +305,7 @@ export class GameScene {
   private readonly vertical = new T.Vector3(0, 1, 0)
   private motion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  constructor(host: HTMLElement, webgl: ReturnType<typeof openWebGL>, invalidate: () => void,
+  constructor(host: HTMLElement, webgl: ReturnType<typeof openWebGL>, private readonly invalidate: () => void,
     graphicsHealth: (healthy: boolean) => void) {
     try { this.renderer = new T.WebGLRenderer(webgl) }
     catch {
@@ -336,7 +342,11 @@ export class GameScene {
     this.ambiance = buildNeighborhood(this.scene)
     this.workshop = new WorkshopView(this.scene)
     this.world = new WorldView(this.scene)
-    this.restoration = new RestorationView(this.scene, label)
+    this.restoration = new RestorationView(this.scene, label, (sprite, text) => {
+      const map = sprite.material.map!
+      paintLabel(map.image as HTMLCanvasElement, text, '#ffe9bc')
+      map.needsUpdate = true
+    })
 
     this.tiles = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1),
       new T.MeshStandardMaterial({ roughness: .88 }), CELLS)
@@ -429,7 +439,17 @@ export class GameScene {
     this.canvas.setAttribute('aria-label', textFor(locale).t('Grout Nagar 3D arena'))
     if (this.language === locale) return
     this.language = locale
-    for (const actor of this.actors) actor?.setLanguage(locale)
+    const repaint = () => {
+      for (const actor of this.actors) actor?.setLanguage(locale)
+      this.restoration.setLanguage(locale)
+    }
+    repaint()
+    if (locale === 'hi') void document.fonts.load('31px GroutHindi', 'ग्राउट').then(() => {
+      if (!this.disposed && this.language === locale) {
+        repaint()
+        this.invalidate()
+      }
+    }).catch(() => {})
   }
 
   configure(reduced: boolean, shake: boolean, cosmetic: CosmeticId, quality: GraphicsQuality) {

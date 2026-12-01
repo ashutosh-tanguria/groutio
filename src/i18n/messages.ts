@@ -60,6 +60,7 @@ export const messages = {
   "Mute sound": ["आवाज़ बंद करें", "Aawaaz band karo"],
   "Pause": ["विराम", "Ruko"],
   "WASD to move · Hold F or click to spray · Space to dash": ["WASD से चलें · F या क्लिक दबाकर छिड़कें · Space से झपटें", "WASD se chalo · F ya click dabaakar spray karo · Space se dash"],
+  "Press 1 or click a power card to use it": ["शक्ति चलाने के लिए 1 दबाएँ या कार्ड पर क्लिक करें", "Power ke liye 1 dabaao ya card par click karo"],
   "Tap a power card to use it": ["शक्ति इस्तेमाल करने के लिए उसका कार्ड छुएँ", "Power card tap karo"],
   "Move with the stick · Hold Spray to fix things": ["स्टिक से चलें · मरम्मत के लिए स्प्रे दबाए रखें", "Stick se chalo · Repair ke liye Spray dabaaye rakho"],
   "GROUT SUPPLY": ["ग्राउट भंडार", "Grout bhandaar"],

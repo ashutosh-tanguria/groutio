@@ -1,3 +1,4 @@
+import { textFor, type Locale } from '../../i18n'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { groutColors, restorationTypes, type Restoration, type RestorationId } from '../core/restoration'
@@ -37,9 +38,20 @@ export class RestorationView {
   private readonly materials = new Map<number, T.MeshStandardMaterial>()
   private readonly dummy = new T.Object3D()
   private restoration?: Restoration
+  private language: Locale = 'en'
 
-  constructor(scene: T.Scene, private readonly label: (text: string, tint: string) => T.Sprite) {
+  constructor(scene: T.Scene, private readonly label: () => T.Sprite,
+    private readonly paintSign: (sprite: T.Sprite, title: string) => void) {
     scene.add(this.root)
+  }
+
+  setLanguage(locale: Locale) {
+    this.language = locale
+    for (const [id, exhibit] of this.exhibits) this.paintSign(exhibit.signs, this.title(id))
+  }
+
+  private title(id: RestorationId) {
+    return textFor(this.language).label(restorationTypes[id].name).toLocaleUpperCase(this.language)
   }
 
   render(restoration: Restoration | undefined, time: number, motion: boolean, playerX: number, playerZ: number) {
@@ -103,7 +115,8 @@ export class RestorationView {
     const group = new T.Group()
     const damaged = new T.Group()
     const restored = new T.Group()
-    const sign = this.label(spec.name.toUpperCase(), '#ffe9bc')
+    const sign = this.label()
+    this.paintSign(sign, this.title(id))
     sign.position.y = ['mosaic', 'pothole'].includes(id) ? .65 : 1.46
     const strokes = new T.InstancedMesh(cube, new T.MeshStandardMaterial({ roughness: .86 }), spec.hits)
     strokes.frustumCulled = false

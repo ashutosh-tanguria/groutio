@@ -548,8 +548,8 @@ export function App() {
         onView={value => { if (session.current) session.current.workshopView = value; setWorkshopView(value) }}
         rotate={() => { session.current?.controls.rotateWorkshop(); host.current?.focus() }}
         undo={() => { session.current?.controls.undoWorkshop(); host.current?.focus() }} />}
-      {mode === 'game' && casual === 'brainrot' && (score.remaining > 85 || !!score.chaos?.offer.length && (score.brainrot?.actions ?? 0) > 0 && score.remaining > 77) && <div className="casual-tip">
-        <span className="desktop-input">{t("WASD to move · Hold F or click to spray · Space to dash")}</span>
+      {mode === 'game' && casual === 'brainrot' && (score.remaining > 80 && !(score.brainrot?.actions ?? 0) || !!score.chaos?.offer.length && (score.brainrot?.actions ?? 0) > 0 && score.remaining > 77) && <div className="casual-tip">
+        <span className="desktop-input">{t((score.brainrot?.actions ?? 0) > 0 ? 'Press 1 or click a power card to use it' : 'WASD to move · Hold F or click to spray · Space to dash')}</span>
         <span className="touch-input">{t((score.brainrot?.actions ?? 0) > 0 ? 'Tap a power card to use it' : 'Move with the stick · Hold Spray to fix things')}</span>
       </div>}
       {mode === 'game' && casual === 'asmr' && session.current && score.restoration &&

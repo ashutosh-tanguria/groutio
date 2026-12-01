@@ -341,7 +341,7 @@ export class Session {
     let priority = 0
     let aura = ''
     const announce = (text: string, weight: number) => {
-      if (weight < priority) return
+      if (weight < priority || this.game.casual === 'asmr') return
       message = this.dialogue.label(text)
       priority = weight
     }
@@ -374,7 +374,7 @@ export class Session {
       if (event.kind === 'secret' && event.secret) {
         this.onDiscovery(event.secret)
         announce(this.dialogue.t('Discovered · {name}', { name: this.dialogue.label(secrets[event.secret].name) }), 7)
-      } else if (event.kind === 'transform' && event.restoration && this.game.casual !== 'asmr') {
+      } else if (event.kind === 'transform' && event.restoration) {
         announce(restorationTypes[event.restoration].line, 6)
       } else if (event.kind === 'reaction' && event.local) {
         const local = locals[event.local]
