@@ -933,3 +933,14 @@ select:focus-visible, summary:focus-visible { outline: 3px solid #299981; outlin
   right: auto;
   transform: translateX(-50%);
 }
+@font-face {
+  font-family: GroutHindi;
+  src: url('../i18n/NotoSansDevanagari.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+0900-097F, U+A8E0-A8FF;
+}
+:root:lang(hi) { font-family: 'Bricolage Grotesque Variable', GroutHindi, system-ui, sans-serif; }
+:lang(hi) :is(button, label, select, summary, strong, small) { line-height: 1.38; }
+.language-picker { display: inline-flex; align-items: center; gap: .45rem; font-size: .85rem; letter-spacing: normal; }
+.language-picker select { max-width: 100%; font: inherit; padding: .25rem; }
+.menu-mark .language-picker { margin-left: auto; }

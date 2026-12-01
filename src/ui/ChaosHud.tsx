@@ -1,3 +1,4 @@
+import { useText } from './Language'
 import { useState } from 'react'
 import { powers, powerIds, type PowerId } from '../game/core/powers'
 import type { Score } from '../game/session'
@@ -25,26 +26,27 @@ function PowerMark({ id }: { id: PowerId }) {
 export function ChaosHud({ chaos, sandbox, activate }: {
   chaos: NonNullable<Score['chaos']>; sandbox: boolean; activate: (power: number | PowerId) => void
 }) {
+  const { t, label: local } = useText()
   const [selected, setSelected] = useState<PowerId>('wave')
   const { meter, active, remaining, cooldown, offer } = chaos
   const choices = chaos.allowed ?? powerIds
   const selection = choices.includes(selected) ? selected : choices[0]
-  const title = active ? `${powers[active].name} · ${remaining.toFixed(1)}s`
-    : cooldown ? `Recharging · ${Math.ceil(cooldown)}s` : offer.length ? 'Choose a power' : 'Chaos'
-  return <section className="chaos-panel" aria-label="Chaos powers">
-    <div className="chaos-heading"><strong>{active && <PowerMark id={active} />}{title}</strong>{!sandbox && !active && !cooldown && <b>{Math.floor(meter)}%</b>}</div>
-    {!sandbox && <progress aria-label="Chaos charged" value={active ? remaining / powers[active].seconds * 100 : meter} max="100" />}
+  const title = active ? local(powers[active].name) + ' · ' + t('{count}s', { count: remaining.toFixed(1) })
+    : cooldown ? t('Recharging · {count}s', { count: Math.ceil(cooldown) }) : offer.length ? 'Choose a power' : 'Chaos'
+  return <section className="chaos-panel" aria-label={t("Chaos powers")}>
+    <div className="chaos-heading"><strong>{active && <PowerMark id={active} />}{local(title)}</strong>{!sandbox && !active && !cooldown && <b>{local(Math.floor(meter))}%</b>}</div>
+    {!sandbox && <progress aria-label={t("Chaos charged")} value={active ? remaining / powers[active].seconds * 100 : meter} max="100" />}
     {!active && offer.length > 0 && <div className="power-offer">
-      {offer.map((id, index) => <button key={id} onClick={() => activate(index)} title={powers[id].hint}>
-        <span><PowerMark id={id} /><kbd>{index + 1}</kbd></span>
-        <b>{powers[id].name}</b><small>{powers[id].seconds}s · {powers[id].hint}</small>
+      {offer.map((id, index) => <button key={id} onClick={() => activate(index)} title={local(powers[id].hint)}>
+        <span><PowerMark id={id} /><kbd>{local(index + 1)}</kbd></span>
+        <b>{local(powers[id].name)}</b><small>{local(powers[id].seconds)}{t("s ·")} {local(powers[id].hint)}</small>
       </button>)}
     </div>}
     {sandbox && <div className="power-picker">
-      <select aria-label="Sandbox power" value={selection} onChange={event => setSelected(event.target.value as PowerId)}>
-        {choices.map(id => <option key={id} value={id}>{powers[id].name}</option>)}
+      <select aria-label={t("Sandbox power")} value={selection} onChange={event => setSelected(event.target.value as PowerId)}>
+        {choices.map(id => <option key={id} value={id}>{local(powers[id].name)}</option>)}
       </select>
-      <button disabled={!!active || cooldown > 0} onClick={() => activate(selection)}>Activate</button>
+      <button disabled={!!active || cooldown > 0} onClick={() => activate(selection)}>{t("Activate")}</button>
     </div>}
   </section>
 }

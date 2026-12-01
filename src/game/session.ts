@@ -1,3 +1,4 @@
+import { textFor } from '../i18n'
 import { openWebGL } from './render/webgl'
 import type { Presentation } from './presentation'
 import { restorationTypes, type CasualMode, type CasualOptions, type GroutColor, type RestorationId } from './core/restoration'
@@ -111,6 +112,7 @@ export class Session {
   private earned: AchievementId[] = []
   private coaching = true
   private coachStep = 0
+  private dialogue = textFor('en')
   private subtitles = new SubtitleGate()
   private match = ''
   private moments = new HighlightLog('', 'practice')
@@ -233,6 +235,8 @@ export class Session {
   }
 
   configurePresentation(settings: Presentation, cosmetic: CosmeticId) {
+    this.dialogue = textFor(settings.subtitles === 'auto' ? settings.language : settings.subtitles)
+    this.scene.setLanguage(settings.language)
     this.controls.touch = settings.touch
     this.audio.muted = settings.muted
     this.zoom = settings.zoom
@@ -338,7 +342,7 @@ export class Session {
     let aura = ''
     const announce = (text: string, weight: number) => {
       if (weight < priority) return
-      message = text
+      message = this.dialogue.label(text)
       priority = weight
     }
     for (const event of events) {
@@ -369,20 +373,20 @@ export class Session {
       this.audio.play(loss ? 'loss' : event.kind, (event.x - this.game.workers[0].x) / 8)
       if (event.kind === 'secret' && event.secret) {
         this.onDiscovery(event.secret)
-        announce(`Discovered · ${secrets[event.secret].name}`, 7)
+        announce(this.dialogue.t('Discovered · {name}', { name: this.dialogue.label(secrets[event.secret].name) }), 7)
       } else if (event.kind === 'transform' && event.restoration && this.game.casual !== 'asmr') {
         announce(restorationTypes[event.restoration].line, 6)
       } else if (event.kind === 'reaction' && event.local) {
         const local = locals[event.local]
-        announce(`${local.name} · ${event.value ? local.cheers : local.panic}`, 7)
+        announce(`${this.dialogue.label(local.name)} · ${this.dialogue.label(event.value ? local.cheers : local.panic)}`, 7)
       } else if (event.kind === 'world' && event.world) {
         announce(worldEvents[event.world].line, 6)
       } else if (event.kind === 'world-action' && event.world) {
         announce(event.world === 'boss' ? 'Thekedaar on chai break!' : 'Jugaad successful!', 6)
       } else if (event.kind === 'power' && event.power) {
-        announce(`${powers[event.power].name} · THEKEDAAR MODE!`, 5)
+        announce(this.dialogue.t('{name} · THEKEDAAR MODE!', { name: this.dialogue.label(powers[event.power].name) }), 5)
       } else if (event.kind === 'power-end' && event.power) {
-        announce(`${powers[event.power].name} ended`, 5)
+        announce(this.dialogue.t('{name} ended', { name: this.dialogue.label(powers[event.power].name) }), 5)
       } else if (event.kind in messages) {
         announce(messages[event.kind as keyof typeof messages], 1)
       } else if (event.kind === 'cut') {
@@ -390,15 +394,15 @@ export class Session {
       } else if (event.kind === 'capture') {
         const count = event.value ?? 0
         const line = count >= 25 ? 'Poora mohalla!' : count >= 10 ? 'Kya closing hai!' : 'Loop sealed!'
-        announce(`${line} +${count} turf`, 3)
+        announce(this.dialogue.t('{line} +{count} turf', { line: this.dialogue.label(line), count }), 3)
       } else if (event.kind === 'upgrade') {
-        announce(`${tools[event.value ?? 0].name} unlocked!`, 4)
+        announce(this.dialogue.t('{name} unlocked!', { name: this.dialogue.label(tools[event.value ?? 0].name) }), 4)
       } else if (event.kind === 'break') {
         announce('Raasta clear! Spray to rebuild.', 2)
       }
     }
     if (aura) {
-      this.onAura(aura)
+      this.onAura(this.dialogue.label(aura))
       this.nextAura = this.game.time + 5.5
     }
     if (this.subtitles.accept(message, priority, this.game.time)) {

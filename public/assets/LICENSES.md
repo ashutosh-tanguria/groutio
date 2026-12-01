@@ -17,3 +17,4 @@
 
 - Phase 6 install icons derive from the original helmet in `public/favicon.svg`. Regenerate them with `node scripts/generate-icons.mjs`.
 - The Phase 6 social preview is a screenshot of the original GROUT.IO title scene at 1200 × 630.
+- Noto Sans Devanagari Regular is from the Noto project (Google), distributed by Debian fonts-noto-core. The bundled WOFF2 is a lossless container conversion of the regular TTF. The SIL Open Font License and attribution accompany it in LICENSE-Noto.txt.

@@ -83,7 +83,7 @@ test.describe('Restoration touch', () => {
     await page.screenshot({ path: info.outputPath('asmr-landscape.png') })
     await project.getByRole('button', { name: 'Finish session' }).tap()
     await page.clock.fastForward(240)
-    await expect(page.getByRole('dialog')).toContainText('Sukoon restored')
+    await expect(page.getByRole('dialog')).toContainText('Peace restored')
     await page.getByRole('button', { name: 'Restore again' }).tap()
     await page.clock.fastForward(240)
     await expect(project).toContainText('0 / 6 projects')

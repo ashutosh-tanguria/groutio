@@ -43,7 +43,7 @@ export function drawReel(ctx: CanvasRenderingContext2D, video: HTMLVideoElement,
   }
   const pad = Math.floor(width * .075)
   if (options.brand) {
-    ctx.font = `bold ${Math.floor(width * .062)}px system-ui`
+    ctx.font = `bold ${Math.floor(width * .062)}px system-ui, GroutHindi`
     ctx.textBaseline = 'top'
     ctx.fillStyle = '#17231bed'
     ctx.fillRect(pad - 10, pad - 7, ctx.measureText('GROUT.IO').width + 20, width * .082)
@@ -52,7 +52,7 @@ export function drawReel(ctx: CanvasRenderingContext2D, video: HTMLVideoElement,
   }
   if (options.caption.trim()) {
     const font = Math.floor(width * .06)
-    ctx.font = `bold ${font}px system-ui`
+    ctx.font = `bold ${font}px system-ui, GroutHindi`
     const words = options.caption.trim().split(/\s+/)
     const lines: string[] = []
     let line = ''
@@ -66,12 +66,13 @@ export function drawReel(ctx: CanvasRenderingContext2D, video: HTMLVideoElement,
     if (line) lines.push(line)
     const shown = lines.slice(0, 3)
     if (lines.length > shown.length) shown[shown.length - 1] += '…'
-    const y = height - pad - shown.length * font * 1.2
+    const lineHeight = font * 1.5
+    const y = height - pad - shown.length * lineHeight
     ctx.fillStyle = '#101d17e8'
-    ctx.fillRect(pad - 10, y - 10, width - 2 * pad + 20, shown.length * font * 1.2 + 16)
+    ctx.fillRect(pad - 10, y - 10, width - 2 * pad + 20, shown.length * lineHeight + 16)
     ctx.textBaseline = 'top'
     ctx.fillStyle = '#fff5de'
-    shown.forEach((caption, i) => ctx.fillText(caption, pad, y + i * font * 1.2, width - pad * 2))
+    shown.forEach((caption, i) => ctx.fillText(caption, pad, y + i * lineHeight, width - pad * 2))
   }
 }
 
@@ -93,6 +94,7 @@ function waitFor(video: HTMLVideoElement, event: 'loadeddata', signal: AbortSign
 }
 
 export async function exportReel(clip: Clip, options: ReelOptions, progress: (value: number) => void, signal: AbortSignal) {
+  if (/[\u0900-\u097f]/.test(options.caption)) await document.fonts.load('24px GroutHindi', options.caption)
   const url = URL.createObjectURL(clip.blob)
   const video = document.createElement('video')
   video.playsInline = true

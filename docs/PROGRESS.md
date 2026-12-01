@@ -184,3 +184,8 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - Typecheck, production build, 115 unit tests and 36 production Chromium scenarios passed. Firefox capture and WebKit’s metadata-only fallback passed their production smokes. Verified nested scope, CSP, manifest, model type and an offline Daily link.
 - The 15-rival Classic sample measured 59.0 FPS without capture and 57.4 FPS with audio capture. The through-Play transfer was 603,199 bytes. [Phase 7 evidence](PHASE_7.md)
 - Start Phase 8 at the local commit titled `Prepare Phase 7 launch evidence and verification`. First verify install, recording, rotation and real OS sharing on Android and iPhone. Then recruit volunteer playtesters. Alternate replay cameras, time effects and native social delivery are open.
+
+## Phase 7.5 localization
+
+- Added English, Hindi and Hinglish UI, independently selectable subtitles, localized PNGs and reels, and a fingerprinted Devanagari font in the offline pack. See [localization verification](LOCALIZATION.md).
+- Production build, 117 unit tests and three offline locale scenarios passed. The follow-up browser preference and independent subtitle scenario passed. Phase 8A starts with save compatibility and event attribution.

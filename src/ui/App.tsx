@@ -1,3 +1,5 @@
+import { textFor } from '../i18n'
+import { LanguageContext, LanguagePicker, useText } from './Language'
 import { GraphicsError } from '../game/render/webgl'
 import { SaveBackupControls } from './SaveBackupControls'
 import { loadPresentation, savePresentation, type Presentation } from '../game/presentation'
@@ -49,6 +51,7 @@ const initial: Score = {
 }
 
 function TouchControls({ session, dash, workshop, rocket, calm, settings }: { session: Session; dash: number; workshop?: SandboxTool; rocket: boolean; calm: boolean; settings: TouchSettings }) {
+  const { t, label: local } = useText()
   const stick = useRef<number | null>(null)
   const spray = useRef<number | null>(null)
   const lift = useRef<number | null>(null)
@@ -98,7 +101,7 @@ function TouchControls({ session, dash, workshop, rocket, calm, settings }: { se
     controls.touchLift = false
   }
   return <div className={`touch-controls${settings.leftHanded ? ' left-handed' : ''}${settings.floating ? ' floating-stick' : ''}`}>
-    <div className="joystick" role="group" aria-label="Move and aim"
+    <div className="joystick" role="group" aria-label={t("Move and aim")}
       onPointerDown={event => {
         if (stick.current !== null) return
         const rect = event.currentTarget.getBoundingClientRect()
@@ -114,11 +117,11 @@ function TouchControls({ session, dash, workshop, rocket, calm, settings }: { se
       onPointerMove={move} onPointerUp={endMove} onPointerCancel={endMove} onLostPointerCapture={endMove}>
       <div className="stick-face" style={{ translate: `${pad.x}px ${pad.y}px` }}>
       <span className="joystick-thumb" style={{ transform: `translate(${thumb.x}px, ${thumb.y}px)` }} />
-      <span className="touch-label">MOVE / AIM</span>
+      <span className="touch-label">{t("MOVE / AIM")}</span>
       </div>
     </div>
     <div className="touch-actions">
-      {!calm && <button className="touch-dash" aria-label={rocket ? 'Hold to climb' : 'Dash'} disabled={!rocket && dash > 0}
+      {!calm && <button className="touch-dash" aria-label={local(rocket ? 'Hold to climb' : 'Dash')} disabled={!rocket && dash > 0}
         onPointerDown={event => {
           if (rocket) {
             if (lift.current !== null) return
@@ -129,7 +132,7 @@ function TouchControls({ session, dash, workshop, rocket, calm, settings }: { se
         }}
         onPointerUp={endLift} onPointerCancel={endLift} onLostPointerCapture={endLift}
         onClick={event => { if (!rocket && event.detail === 0) session.controls.requestDash() }}><Icon name="bolt" /></button>}
-      <button className="touch-spray" aria-label={workshop && workshop !== 'grout' ? 'Use workshop tool' : 'Hold to spray'}
+      <button className="touch-spray" aria-label={local(workshop && workshop !== 'grout' ? 'Use workshop tool' : 'Hold to spray')}
         onPointerDown={event => {
           if (spray.current !== null) return
           spray.current = event.pointerId
@@ -138,7 +141,7 @@ function TouchControls({ session, dash, workshop, rocket, calm, settings }: { se
           if (workshop) session.controls.useWorkshop()
         }}
         onPointerUp={endSpray} onPointerCancel={endSpray} onLostPointerCapture={endSpray}>
-        <Icon name="spray" /> {workshop && workshop !== 'grout' ? 'USE' : 'SPRAY'}
+        <Icon name="spray" /> {local(workshop && workshop !== 'grout' ? 'USE' : 'SPRAY')}
       </button>
     </div>
   </div>
@@ -205,6 +208,11 @@ export function App() {
     if (!writeProfile(next)) setStorageFailed(true)
   }, [])
   const [presentation, setPresentation] = useState(loadPresentation)
+  const { t, label: local } = textFor(presentation.language)
+  useEffect(() => {
+    document.documentElement.lang = presentation.language
+    document.title = 'GROUT.IO — ' + t('Grout Bhar Denge!')
+  }, [presentation.language, t])
   const presentationRef = useRef(presentation)
   const changeSettings = useCallback((settings: Presentation) => {
     presentationRef.current = settings
@@ -412,7 +420,7 @@ export function App() {
   const tool = tools[score.tier]
   const nextTool = tools[score.tier + 1]
   const progress = nextTool ? (score.xp - tool.xp) / (nextTool.xp - tool.xp) : 1
-  return <main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${casual ? ' ' + casual : ''}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`} style={{ '--stick-size': `${presentation.touch.stickSize}px` } as CSSProperties} onPointerDownCapture={() => {
+  return <LanguageContext.Provider value={presentation.language}><main className={`game-shell state-${mode} ${classic ? 'classic' : workshop ? 'sandbox' : 'practice'}${casual ? ' ' + casual : ''}${challenge ? ' challenge-game' : ''}${presentation.reduced ? ' reduce-motion' : ''}`} style={{ '--stick-size': `${presentation.touch.stickSize}px` } as CSSProperties} onPointerDownCapture={() => {
     if (mode === 'game') session.current?.audio.unlock()
   }} onClickCapture={event => {
     if (mode === 'menu' && event.target instanceof Element && event.target.closest('button, summary')) {
@@ -422,17 +430,17 @@ export function App() {
   }}>
     <div className="arena" ref={host} tabIndex={-1} data-active-powers={score.activePowers} />
     {load === 'error' ? <section className="error-panel" role="alert">
-      <h1>Couldn’t load Grout Nagar</h1>
-      <p>{graphicsError || 'The arena files could not load. Check your connection and try again.'}</p>
-      {graphicsError && <p>Try hardware acceleration or open this link in a browser with WebGL 2.</p>}
-      <button className="action" onClick={() => retryLoad()}>Try again <Icon name="arrow" /></button>
-      <button className="quiet-button" onClick={() => location.reload()}>Reload page</button>
+      <h1>{t("Couldn’t load Grout Nagar")}</h1>
+      <p>{local(graphicsError || 'The arena files could not load. Check your connection and try again.')}</p>
+      {graphicsError && <p>{t("Try hardware acceleration or open this link in a browser with WebGL 2.")}</p>}
+      <button className="action" onClick={() => retryLoad()}>{t("Try again")} <Icon name="arrow" /></button>
+      <button className="quiet-button" onClick={() => location.reload()}>{t("Reload page")}</button>
     </section> : mode === 'menu' && hub ? HubPanel ? <HubPanel key={hub} hub={hub} session={session.current} profile={profile}
       back={() => { setHub(undefined); requestAnimationFrame(() => playButton.current?.focus()) }}
       start={config => change('game', true, config)} setProfile={updateProfile} clear={() => { clearRecentRuns(); updateProfile(freshProfile()) }}
       presentation={presentation} changeSettings={changeSettings} appTools={hub === 'settings' ? <>
         <PwaControls app={pwa} />
-        {storageFailed && <p role="status">This browser couldn’t save some changes. Export a backup to keep your progress.</p>}
+        {storageFailed && <p role="status">{t("This browser couldn’t save some changes. Export a backup to keep your progress.")}</p>}
         <SaveBackupControls current={{ profile, presentation }} apply={backup => {
           profileRef.current = backup.profile
           presentationRef.current = backup.presentation
@@ -440,80 +448,80 @@ export function App() {
           setPresentation(backup.presentation)
         }} />
       </> : undefined} /> : <div className="hub-loading" role="status">
-        {hubError ? 'Couldn’t load this menu. Reopen the page to try again.' : 'Loading…'}
-        <button className="quiet-button" onClick={() => setHub(undefined)}>Back</button>
+        {local(hubError ? 'Couldn’t load this menu. Reopen the page to try again.' : 'Loading…')}
+        <button className="quiet-button" onClick={() => setHub(undefined)}>{t("Back")}</button>
       </div> : mode === 'menu' ? <>
       <section className="menu">
         <div className="menu-main">
-          <div className="menu-mark"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="49" height="49" alt="" /><span>GROUT NAGAR</span></div>
+          <div className="menu-mark"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="49" height="49" alt="" /><span>{t("GROUT NAGAR")}</span><LanguagePicker settings={presentation} update={changeSettings} /></div>
           <h1>GROUT<span>.IO</span></h1>
-          <div className="tagline">Grout Bhar Denge!</div>
+          <div className="tagline">{t("Grout Bhar Denge!")}</div>
 
-          {incoming && 'invitation' in incoming ? <section className="shared-entry" aria-label="Shared game">
+          {incoming && 'invitation' in incoming ? <section className="shared-entry" aria-label={t("Shared game")}>
             {(() => {
               const invite = incoming.invitation
               const task = invite.mode === 'daily' || invite.mode === 'challenge' ? challenges[invite.challenge.challenge] : undefined
               const title = task?.name ?? (invite.mode === 'brainrot' ? 'Brainrot' : invite.mode === 'asmr' ? 'Grout ASMR'
                 : invite.mode === 'classic' ? 'Classic' : 'Sandbox')
               return <>
-                <h2>{invite.mode === 'daily' ? 'Daily · ' : ''}{title}</h2>
+                <h2>{local(invite.mode === 'daily' ? 'Daily · ' : '')}{local(title)}</h2>
                 {invite.caption && <p>{invite.caption}</p>}
-                {task && <p>{task.objective}</p>}
-                {invite.mode === 'classic' && <p>{invite.classic.seconds}s · {invite.classic.bots} AI rivals · {difficulties[invite.classic.difficulty ?? 'standard'].label}</p>}
+                {task && <p>{local(task.objective)}</p>}
+                {invite.mode === 'classic' && <p>{local(invite.classic.seconds)}{t("s ·")} {local(invite.classic.bots)} {t("AI rivals ·")} {local(difficulties[invite.classic.difficulty ?? 'standard'].label)}</p>}
                 {invite.mode === 'daily' && <p>{invite.challenge.day} UTC</p>}
-                {invite.target !== undefined && <p>Shared target{invite.name && ` from ${invite.name}`} <strong>{targetLabel(invite.mode, invite.target)}</strong> <small>Self-reported</small></p>}
+                {invite.target !== undefined && <p>{t("Shared target")}{invite.name && ' ' + t('from {name}', { name: invite.name })} <strong>{local(targetLabel(invite.mode, invite.target))}</strong> <small>{t("Self-reported")}</small></p>}
                 <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => playInvite(invite)}>
-                  {load === 'ready' ? 'Play shared game' : 'Loading the arena'} <Icon name="arrow" />
+                  {local(load === 'ready' ? 'Play shared game' : 'Loading the arena')} <Icon name="arrow" />
                 </button>
               </>
             })()}
-            <button className="quiet-button" onClick={dismissInvite}>Main menu</button>
+            <button className="quiet-button" onClick={dismissInvite}>{t("Main menu")}</button>
           </section> : <>
-          {incoming && 'error' in incoming && <p role="status" className="invite-error">{incoming.error}</p>}
+          {incoming && 'error' in incoming && <p role="status" className="invite-error">{local(incoming.error)}</p>}
           <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => change('game', true, { casual: 'brainrot' })}>
-            {load === 'ready' ? 'Play Brainrot' : 'Loading the arena'} <Icon name="arrow" />
+            {local(load === 'ready' ? 'Play Brainrot' : 'Loading the arena')} <Icon name="arrow" />
           </button>
           {load === 'loading' && <div className="loading-arena" role="status">
-            {loadedModels ? 'Mistri is on the way…' : 'Grout taiyaar ho raha hai…'}
-            <progress aria-label="Arena models loaded" max={2} value={loadedModels} />
+            {local(loadedModels ? 'Mistri is on the way…' : 'Grout taiyaar ho raha hai…')}
+            <progress aria-label={t("Arena models loaded")} max={2} value={loadedModels} />
           </div>}
           <div className="side-modes primary-modes">
-            <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, options)}>Play Classic</button>
-            <button className="quiet-button asmr-entry" disabled={load !== 'ready'} onClick={() => change('game', true, { casual: 'asmr' })}>Grout ASMR</button>
+            <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, options)}>{t("Play Classic")}</button>
+            <button className="quiet-button asmr-entry" disabled={load !== 'ready'} onClick={() => change('game', true, { casual: 'asmr' })}>{t("Grout ASMR")}</button>
           </div>
-          <details className="match-config"><summary>Classic settings</summary><div className="round-options">
-            <label>Round <select aria-label="Round" value={options.seconds} onChange={event => setOptions({ ...options, seconds: Number(event.target.value) })}>
-              {ROUND_LENGTHS.map(seconds => <option key={seconds} value={seconds}>{seconds < 60 ? `${seconds}s` : seconds === 90 ? '90s' : `${seconds / 60} min`}</option>)}
+          <details className="match-config"><summary>{t("Classic settings")}</summary><div className="round-options">
+            <label>{t("Round")} <select aria-label={t("Round")} value={options.seconds} onChange={event => setOptions({ ...options, seconds: Number(event.target.value) })}>
+              {ROUND_LENGTHS.map(seconds => <option key={seconds} value={seconds}>{seconds < 180 ? t('{count}s', { count: seconds }) : t('{count} min', { count: seconds / 60 })}</option>)}
             </select></label>
-            <label>Bots <select aria-label="Bots" value={options.bots} onChange={event => setOptions({ ...options, bots: Number(event.target.value) })}>
-              {RIVAL_COUNTS.map(count => <option key={count}>{count}</option>)}
+            <label>{t("Bots")} <select aria-label={t("Bots")} value={options.bots} onChange={event => setOptions({ ...options, bots: Number(event.target.value) })}>
+              {RIVAL_COUNTS.map(count => <option key={count} value={count}>{local(count)}</option>)}
             </select></label>
-            <label>Difficulty <select aria-label="Difficulty" value={options.difficulty ?? 'standard'}
+            <label>{t("Difficulty")} <select aria-label={t("Difficulty")} value={options.difficulty ?? 'standard'}
               onChange={event => setOptions({ ...options, difficulty: event.target.value as Difficulty })}>
-              {difficultyKeys.map(key => <option key={key} value={key}>{difficulties[key].label}</option>)}
+              {difficultyKeys.map(key => <option key={key} value={key}>{local(difficulties[key].label)}</option>)}
             </select></label>
           </div></details>
           <div className="side-modes">
-            <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, null)}>Practice</button>
-            <button className="quiet-button sandbox-entry" disabled={load !== 'ready'} onClick={() => change('game', true, workshopOptions)}>Sandbox</button>
+            <button className="quiet-button" disabled={load !== 'ready'} onClick={() => change('game', true, null)}>{t("Practice")}</button>
+            <button className="quiet-button sandbox-entry" disabled={load !== 'ready'} onClick={() => change('game', true, workshopOptions)}>{t("Sandbox")}</button>
           </div>
-          <nav className="extra-modes" aria-label="More ways to play">
-            <button disabled={load !== 'ready'} onClick={() => setHub('challenges')}>Challenges</button>
-            <button disabled={load !== 'ready'} onClick={() => setHub('daily')}>Daily Challenge</button>
-            <button disabled={load !== 'ready'} onClick={() => setHub('cosmetics')}>Wardrobe</button>
-            <button onClick={() => setHub('stats')}>Records</button>
-            <button onClick={() => setGalleryOpen(true)}>Clips</button>
-            <button aria-expanded={shareMenu} onClick={() => setShareMenu(value => !value)}>Share</button>
-            <button onClick={() => setHub('settings')}>Settings</button>
-            {(pwa.canInstall || pwa.waiting) && <button onClick={() => setHub('settings')}>{pwa.waiting ? 'Update ready' : 'Install'}</button>}
+          <nav className="extra-modes" aria-label={t("More ways to play")}>
+            <button disabled={load !== 'ready'} onClick={() => setHub('challenges')}>{t("Challenges")}</button>
+            <button disabled={load !== 'ready'} onClick={() => setHub('daily')}>{t("Daily Challenge")}</button>
+            <button disabled={load !== 'ready'} onClick={() => setHub('cosmetics')}>{t("Wardrobe")}</button>
+            <button onClick={() => setHub('stats')}>{t("Records")}</button>
+            <button onClick={() => setGalleryOpen(true)}>{t("Clips")}</button>
+            <button aria-expanded={shareMenu} onClick={() => setShareMenu(value => !value)}>{t("Share")}</button>
+            <button onClick={() => setHub('settings')}>{t("Settings")}</button>
+            {(pwa.canInstall || pwa.waiting) && <button onClick={() => setHub('settings')}>{local(pwa.waiting ? 'Update ready' : 'Install')}</button>}
           </nav>
           {shareMenu && <div className="menu-share">
-            <label>Link to <select value={shareMode} onChange={event => setShareMode(event.target.value as typeof shareMode)}>
-              <option value="game">GROUT.IO</option><option value="brainrot">Brainrot</option><option value="classic">Classic</option>
-              <option value="asmr">Grout ASMR</option><option value="sandbox">Sandbox</option>
+            <label>{t("Link to")} <select value={shareMode} onChange={event => setShareMode(event.target.value as typeof shareMode)}>
+              <option value="game">GROUT.IO</option><option value="brainrot">{t("Brainrot")}</option><option value="classic">{t("Classic")}</option>
+              <option value="asmr">{t("Grout ASMR")}</option><option value="sandbox">{t("Sandbox")}</option>
             </select></label>
             <InviteActions key={shareMode} invitation={shareMode === 'game' ? undefined
-              : shareMode === 'classic' ? { mode: shareMode, classic: options } : { mode: shareMode }}>Copy link</InviteActions>
+              : shareMode === 'classic' ? { mode: shareMode, classic: options } : { mode: shareMode }}>{t("Copy link")}</InviteActions>
           </div>}
           </>}
         </div>
@@ -521,17 +529,17 @@ export function App() {
       </section>
     </> : mode !== 'results' && <>
       <header className="hud">
-        <div className="hud-brand">GROUT<span>.IO</span><small>GROUT NAGAR</small></div>
-        {casual === 'brainrot' ? <CasualClock score={score} /> : casual === 'asmr' ? null : challenge ? <ChallengeHud result={challenge} finish={() => session.current?.controls.requestFinish()} /> : classic ? <MatchTimer score={score} /> : !workshop && <div className="scoreboard" aria-label="Territory scoreboard">
+        <div className="hud-brand">GROUT<span>.IO</span><small>{t("GROUT NAGAR")}</small></div>
+        {casual === 'brainrot' ? <CasualClock score={score} /> : casual === 'asmr' ? null : challenge ? <ChallengeHud result={challenge} finish={() => session.current?.controls.requestFinish()} /> : classic ? <MatchTimer score={score} /> : !workshop && <div className="scoreboard" aria-label={t("Territory scoreboard")}>
           <Entrants entries={[...score.standings].sort((a, b) => a.id - b.id)} />
         </div>}
         <div className="hud-actions">
-          <button className="icon-button capture-toggle" aria-label="Recording controls" title="Recording controls" onClick={() => {
+          <button className="icon-button capture-toggle" aria-label={t("Recording controls")} title={t("Recording controls")} onClick={() => {
             setCaptureLoaded(true)
             setCaptureOpen(value => !value)
           }}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="3.5" fill="currentColor" /></svg></button>
-          <button className="icon-button sound-toggle" aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
-          <button className="icon-button" aria-label="Pause" onClick={() => change('paused')}><Icon name="pause" /></button>
+          <button className="icon-button sound-toggle" aria-label={local(muted ? 'Unmute sound' : 'Mute sound')} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
+          <button className="icon-button" aria-label={t("Pause")} onClick={() => change('paused')}><Icon name="pause" /></button>
         </div>
         {classic && !challenge && <MatchLadder entries={score.standings} />}
       </header>
@@ -541,69 +549,69 @@ export function App() {
         rotate={() => { session.current?.controls.rotateWorkshop(); host.current?.focus() }}
         undo={() => { session.current?.controls.undoWorkshop(); host.current?.focus() }} />}
       {mode === 'game' && casual === 'brainrot' && (score.remaining > 85 || !!score.chaos?.offer.length && (score.brainrot?.actions ?? 0) > 0 && score.remaining > 77) && <div className="casual-tip">
-        <span className="desktop-input">WASD to move · Hold F or click to spray · Space to dash</span>
-        <span className="touch-input">{(score.brainrot?.actions ?? 0) > 0 ? 'Tap a power card to use it' : 'Move with the stick · Hold Spray to fix things'}</span>
+        <span className="desktop-input">{t("WASD to move · Hold F or click to spray · Space to dash")}</span>
+        <span className="touch-input">{t((score.brainrot?.actions ?? 0) > 0 ? 'Tap a power card to use it' : 'Move with the stick · Hold Spray to fix things')}</span>
       </div>}
       {mode === 'game' && casual === 'asmr' && session.current && score.restoration &&
         <RestorationHud score={score} session={session.current} show={showProject} toggle={() => setShowProject(!showProject)} />}
       {!casual && <div className="bottom-hud">
         <div className="supply-panel">
-          <div className="supply-top"><span><Icon name="spray" /> GROUT SUPPLY</span><strong data-testid="supply">{workshop?.unlimited ? '∞' : <>{Math.floor(score.supply)}<small>/{tool.capacity}</small></>}</strong></div>
-          <div className={'supply-meter' + (score.supply < 25 ? ' low' : '')} role="meter" aria-label="Grout supply"
+          <div className="supply-top"><span><Icon name="spray" /> {t("GROUT SUPPLY")}</span><strong data-testid="supply">{workshop?.unlimited ? '∞' : <>{local(Math.floor(score.supply))}<small>/{local(tool.capacity)}</small></>}</strong></div>
+          <div className={'supply-meter' + (score.supply < 25 ? ' low' : '')} role="meter" aria-label={t("Grout supply")}
             aria-valuenow={Math.floor(score.supply)} aria-valuemin={0} aria-valuemax={tool.capacity}><span style={{ width: `${score.supply / tool.capacity * 100}%` }} /></div>
           {classic && <div className="tool-tier">
-            <span>{tool.name}</span><span className="xp-pips" aria-label={nextTool ? `${score.xp} of ${nextTool.xp} XP` : 'Maximum tool tier'}>
+            <span>{local(tool.name)}</span><span className="xp-pips" aria-label={nextTool ? t('{xp} of {total} XP', { xp: score.xp, total: nextTool.xp }) : t('Maximum tool tier')}>
               {Array.from({ length: 5 }, (_, i) => <i key={i} className={i < progress * 5 ? 'filled' : ''} />)}
             </span>
           </div>}
-          <div className="supply-foot"><span><b data-testid="repairs">{score.repairs}</b> fixed</span><span>Refill at <b>＋</b> pads</span></div>
+          <div className="supply-foot"><span><b data-testid="repairs">{local(score.repairs)}</b> {t("fixed")}</span><span>{t("Refill at")} <b>＋</b> {t("pads")}</span></div>
         </div>
-        <div className="control-strip"><span><kbd>WASD</kbd> {workshop && workshopView === 'free' ? 'Pan' : 'Move'}</span>
-          <span><kbd>F</kbd> / Click {workshop ? 'Use tool' : 'Spray'}</span><span className={score.dash > 0 ? 'cooling' : ''}><kbd>Space</kbd> Dash</span>
-          {workshop && <span><kbd>R</kbd> Rotate <kbd>Z</kbd> Undo</span>}</div>
+        <div className="control-strip"><span><kbd>WASD</kbd> {local(workshop && workshopView === 'free' ? 'Pan' : 'Move')}</span>
+          <span><kbd>F</kbd> {t("/ Click")} {local(workshop ? 'Use tool' : 'Spray')}</span><span className={score.dash > 0 ? 'cooling' : ''}><kbd>Space</kbd> {t("Dash")}</span>
+          {workshop && <span><kbd>R</kbd> {t("Rotate")} <kbd>Z</kbd> {t("Undo")}</span>}</div>
       </div>}
       {mode === 'game' && classic && <>
         {score.countdown > 0 ? <div className="round-signal" role="status">
-          <small>ROUND STARTS IN</small><strong key={score.countdown}>{score.countdown}</strong>
-          <span>Leave your color. Loop back to claim.</span>
+          <small>{t("ROUND STARTS IN")}</small><strong key={score.countdown}>{local(score.countdown)}</strong>
+          <span>{t("Leave your color. Loop back to claim.")}</span>
         </div> : score.respawn > 0 ? <div className="round-signal respawn" role="status">
-          <small>BACK IN</small><strong>{score.respawn.toFixed(1)}</strong>
+          <small>{t("BACK IN")}</small><strong>{local(score.respawn.toFixed(1))}</strong>
         </div> : <div className="round-feedback">
-          {score.exposed ? <span className="trail-warning">Trail exposed · get back to your color</span>
-            : score.shield ? <span className="shield-status">Spawn shield</span> : null}
-          {score.combo > 1 && <span className="combo">×{score.combo} combo</span>}
+          {score.exposed ? <span className="trail-warning">{t("Trail exposed · get back to your color")}</span>
+            : score.shield ? <span className="shield-status">{t("Spawn shield")}</span> : null}
+          {score.combo > 1 && <span className="combo">×{local(score.combo)} {t("combo")}</span>}
         </div>}
       </>}
       {mode === 'game' && session.current && <WorldHud score={score} session={session.current} />}
       {mode === 'game' && score.secret && <button className="secret-action quiet-button"
-        onClick={() => session.current?.controls.requestInteract()}><kbd>E</kbd> Inspect {secrets[score.secret].name}</button>}
+        onClick={() => session.current?.controls.requestInteract()}><kbd>E</kbd> {t("Inspect")} {local(secrets[score.secret].name)}</button>}
       {mode === 'game' && score.chaos && !score.countdown && score.chaos.allowed?.length !== 0 && <ChaosHud chaos={score.chaos} sandbox={!!editTools}
         activate={power => { session.current?.controls.requestPower(power); host.current?.focus() }} />}
       <div role="status" className="toast">{notice}</div>
       {mode === 'game' && aura && presentation.aura && <div className="aura-caption" aria-live="polite">{aura}</div>}
-      {mode === 'game' && score.coach && <aside className="coach-tip" aria-label="Play tip">
-        <span>{score.coach}</span><button onClick={() => session.current?.skipCoach()} aria-label="Skip play tips">×</button>
+      {mode === 'game' && score.coach && <aside className="coach-tip" aria-label={t("Play tip")}>
+        <span>{local(score.coach)}</span><button onClick={() => session.current?.skipCoach()} aria-label={t("Skip play tips")}>×</button>
       </aside>}
       {mode === 'game' && session.current && <TouchControls settings={presentation.touch} session={session.current} calm={casual === 'asmr'} rocket={score.chaos?.active === 'rocket'} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
     </>}
     {captureLoaded && session.current ? <Suspense fallback={null}><CapturePanel session={session.current} mode={mode}
       open={captureOpen} close={() => setCaptureOpen(false)} suggestion={suggestion} onClip={setDraftClip} /></Suspense>
-      : suggestion && mode === 'game' && <div className="highlight-toast" role="status">{suggestion.caption} · Highlight detected</div>}
+      : suggestion && mode === 'game' && <div className="highlight-toast" role="status">{local(suggestion.caption)} {t("· Highlight detected")}</div>}
     <dialog ref={dialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="pause-title">
       {mode === 'paused' && <>
-        <div className="location"><Icon name="pin" /> GROUT NAGAR</div>
-        <h2 id="pause-title">On a chai break.</h2>
-        <button className="action" autoFocus onClick={() => change('game')}>Resume <Icon name="arrow" /></button>
-        <label className="zoom-control">Camera zoom
+        <div className="location"><Icon name="pin" /> {t("GROUT NAGAR")}</div>
+        <h2 id="pause-title">{t("On a chai break.")}</h2>
+        <button className="action" autoFocus onClick={() => change('game')}>{t("Resume")} <Icon name="arrow" /></button>
+        <label className="zoom-control">{t("Camera zoom")}
           <input type="range" min=".8" max="1.3" step=".01" value={1 / zoom} onChange={event => changeZoom(1 / Number(event.target.value))} />
         </label>
         <PresentationControls value={presentation} update={changeSettings} />
-        {casual === 'asmr' && <label className="zoom-control">Camera view
+        {casual === 'asmr' && <label className="zoom-control">{t("Camera view")}
           <select value={workshopView} onChange={event => {
             const view = event.target.value as CameraView
             setWorkshopView(view)
             if (session.current) session.current.workshopView = view
-          }}><option value="isometric">Isometric</option><option value="third-person">Third-person</option></select>
+          }}><option value="isometric">{t("Isometric")}</option><option value="third-person">{t("Third-person")}</option></select>
         </label>}
         {editTools && !challenge && <WorkshopSettings options={workshopOptions} change={value => {
           setWorkshopOptions(value)
@@ -611,19 +619,19 @@ export function App() {
         }} />}
         <div className="pause-options">
           {editTools && !challenge ? <button onClick={() => confirmReset ? change('game', true) : setConfirmReset(true)}>
-            {confirmReset ? 'Confirm reset' : 'Reset world'}</button> : <button onClick={() => change('game', true)}>Restart</button>}
-          <button onClick={() => setGalleryOpen(true)}>{draftClip ? 'Review recording' : 'Clips'}</button>
-          <button onClick={() => change('menu', true)}>Main menu</button>
-          <button aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
+            {local(confirmReset ? 'Confirm reset' : 'Reset world')}</button> : <button onClick={() => change('game', true)}>{t("Restart")}</button>}
+          <button onClick={() => setGalleryOpen(true)}>{local(draftClip ? 'Review recording' : 'Clips')}</button>
+          <button onClick={() => change('menu', true)}>{t("Main menu")}</button>
+          <button aria-label={local(muted ? 'Unmute sound' : 'Mute sound')} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
         </div>
       </>}
     </dialog>
     <dialog ref={recoveryDialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="graphics-title">
       {graphicsLost && <>
-        <h2 id="graphics-title">Graphics connection lost</h2>
-        <p>Play is paused while the browser restores graphics. If it stays here, restart at Low graphics.</p>
-        <button className="action" onClick={() => retryLoad(true)}>Restart at Low graphics</button>
-        <button className="quiet-button" onClick={() => location.reload()}>Reload page</button>
+        <h2 id="graphics-title">{t("Graphics connection lost")}</h2>
+        <p>{t("Play is paused while the browser restores graphics. If it stays here, restart at Low graphics.")}</p>
+        <button className="action" onClick={() => retryLoad(true)}>{t("Restart at Low graphics")}</button>
+        <button className="quiet-button" onClick={() => location.reload()}>{t("Reload page")}</button>
       </>}
     </dialog>
     <dialog ref={resultDialog} className="result-menu" onCancel={event => event.preventDefault()} aria-labelledby="result-title">
@@ -632,13 +640,13 @@ export function App() {
         ? <ChallengeResults score={score} name={profile.name} best={(challenge.day ? profile.daily[dailyKey(challenge.day)] : profile.best[challenge.id])?.score} retry={() => change('game', true)} menu={() => change('menu', true)} />
         : <MatchResults score={score} name={profile.name} replay={() => change('game', true)} menu={() => change('menu', true)} />)}
       {completed && playingInvite?.target !== undefined && completed.target !== undefined && <p className="shared-result">
-        {completed.target > playingInvite.target ? 'You beat the shared target.' : completed.target === playingInvite.target
-          ? 'You matched the shared target.' : 'The shared target is still ahead.'}{' '}
-        {targetLabel(completed.mode, completed.target)} vs {targetLabel(completed.mode, playingInvite.target)} (self-reported).
+        {t(completed.target > playingInvite.target ? 'You beat the shared target.' : completed.target === playingInvite.target
+          ? 'You matched the shared target.' : 'The shared target is still ahead.')}{' '}
+        {local(targetLabel(completed.mode, completed.target))} {t("vs")} {local(targetLabel(completed.mode, playingInvite.target))} {t("(self-reported).")}
       </p>}
       {completed && <FriendInvite invitation={completed} name={profile.name} />}
-      {mode === 'results' && draftClip && <button className="quiet-button" onClick={() => setGalleryOpen(true)}>Review recording</button>}
+      {mode === 'results' && draftClip && <button className="quiet-button" onClick={() => setGalleryOpen(true)}>{t("Review recording")}</button>}
     </dialog>
     {galleryOpen && <Suspense fallback={null}><MediaGallery draft={draftClip} close={() => setGalleryOpen(false)} /></Suspense>}
-  </main>
+  </main></LanguageContext.Provider>
 }

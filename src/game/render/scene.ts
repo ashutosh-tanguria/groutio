@@ -1,3 +1,4 @@
+import { textFor, type Locale } from '../../i18n'
 import { GraphicsError, type openWebGL } from './webgl'
 import { groutColors } from '../core/restoration'
 import { RestorationView } from './restorationView'
@@ -24,8 +25,7 @@ const poolSize = 180
 const shadowShape = new T.CircleGeometry(.60, 18)
 const shadowMaterial = new T.MeshBasicMaterial({ color: 0x45372d, transparent: true, opacity: .27, depthWrite: false })
 
-function label(text: string, tint: string) {
-  const canvas = document.createElement('canvas')
+function paintLabel(canvas: HTMLCanvasElement, text: string, tint: string) {
   canvas.width = 256
   canvas.height = 64
   const ctx = canvas.getContext('2d')!
@@ -34,7 +34,7 @@ function label(text: string, tint: string) {
   ctx.roundRect(4, 5, 248, 48, 13)
   ctx.fill()
   ctx.fillStyle = tint
-  ctx.font = '900 31px system-ui'
+  ctx.font = '900 31px system-ui, GroutHindi'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(text, 128, 28, 230)
@@ -44,7 +44,10 @@ function label(text: string, tint: string) {
   ctx.lineTo(128, 62)
   ctx.fillStyle = '#26373b'
   ctx.fill()
-  const map = new T.CanvasTexture(canvas)
+}
+
+function label() {
+  const map = new T.CanvasTexture(document.createElement('canvas'))
   map.colorSpace = T.SRGBColorSpace
   const sprite = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false }))
   sprite.scale.set(1.63, .41, 1)
@@ -70,7 +73,7 @@ class Character {
   private stride = 0
   private readonly tint: number
 
-  constructor(model: T.Group, scene: T.Scene, index: number) {
+  constructor(model: T.Group, scene: T.Scene, private index: number, locale: Locale) {
     this.tint = teams[index + 1]
     const body = model.clone()
     body.traverse(object => {
@@ -115,8 +118,8 @@ class Character {
       const stripeColors = [0xfa7584, 0xffdb62, 0x79d6b1, 0x9977e4]
       stripeColors.forEach((color, i) => block(stripes, new T.MeshStandardMaterial({ color }), 0, .44 + i * .059, .319, .66 - i * .044, .06, .039))
     }
-    const tagTint = new T.Color(this.tint).lerp(new T.Color(0xffffff), .52)
-    this.tag = label(index === 0 ? 'YOU' : `${crews[index].name.toUpperCase()} · BOT`, '#' + tagTint.getHexString())
+    this.tag = label()
+    this.setLanguage(locale)
     this.tag.position.y = 2.35
     this.rig.add(body, this.tag)
     this.ring = new T.Mesh(new T.RingGeometry(.6, .68, 36),
@@ -125,6 +128,14 @@ class Character {
     this.shadow.rotation.x = -Math.PI / 2
     this.shadow.scale.set(.89, .68, 1)
     scene.add(this.rig, this.ring, this.shadow)
+  }
+
+  setLanguage(locale: Locale) {
+    const text = textFor(locale)
+    const title = this.index === 0 ? text.t('You') : text.label(crews[this.index].name) + ' · ' + text.t('BOT')
+    const map = this.tag.material.map!
+    paintLabel(map.image as HTMLCanvasElement, title.toLocaleUpperCase(locale), '#' + new T.Color(this.tint).lerp(new T.Color(0xffffff), .52).getHexString())
+    map.needsUpdate = true
   }
 
   dress(id: CosmeticId) {
@@ -268,6 +279,7 @@ export class GameScene {
     new T.MeshBasicMaterial({ color: 0xfff5cb, side: T.DoubleSide, depthTest: false }))
   private readonly aimDots: T.InstancedMesh
   private readonly resize: ResizeObserver
+  private language: Locale = 'en'
   private readonly actors: Character[] = []
   private template?: T.Group
   private particleIndex = 0
@@ -411,6 +423,13 @@ export class GameScene {
     auto.position.set(12.57, .207, 22.28)
     auto.rotation.y = Math.PI / 2
     auto.traverse(object => { if (object instanceof T.Mesh) object.castShadow = true })
+  }
+
+  setLanguage(locale: Locale) {
+    this.canvas.setAttribute('aria-label', textFor(locale).t('Grout Nagar 3D arena'))
+    if (this.language === locale) return
+    this.language = locale
+    for (const actor of this.actors) actor?.setLanguage(locale)
   }
 
   configure(reduced: boolean, shake: boolean, cosmetic: CosmeticId, quality: GraphicsQuality) {
@@ -593,7 +612,7 @@ export class GameScene {
     for (const worker of game.workers) if (!preview || worker.id === 1) this.workers[worker.id - 1] = worker
     for (let i = 0; i < this.workers.length; i++) {
       const worker = this.workers[i]
-      const rig = this.actors[i] ?? (worker && this.template ? this.actors[i] = new Character(this.template, this.scene, i) : undefined)
+      const rig = this.actors[i] ?? (worker && this.template ? this.actors[i] = new Character(this.template, this.scene, i, this.language) : undefined)
       if (!rig) continue
       const role = preview ? 'cosmetic' : game.sandbox && i > 0 ? game.sandbox.options.rival && i === 1 ? 'rival' : 'local' : undefined
       const aiming = mode === 'game' && i === 0

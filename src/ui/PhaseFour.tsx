@@ -1,3 +1,4 @@
+import { LanguagePicker, useText } from './Language'
 import { channels, defaultPresentation, type Presentation } from '../game/presentation'
 import { graphicsPresets, graphicsQuality } from '../game/render/quality'
 import { useEffect, useState } from 'react'
@@ -9,61 +10,65 @@ import type { Score } from '../game/session'
 
 export type Hub = 'challenges' | 'daily' | 'cosmetics' | 'stats' | 'settings'
 export function PresentationControls({ value, update }: { value: Presentation; update: (settings: Presentation) => void }) {
+  const { t, label: local } = useText()
   return <><fieldset className="presentation-settings">
-    <legend>Presentation</legend>
-    <label>Graphics <select value={value.graphics} onChange={event => update({ ...value, graphics: graphicsQuality(event.target.value) })}>
-      {Object.entries(graphicsPresets).map(([key, preset]) => <option key={key} value={key}>{preset.title}</option>)}
+    <legend>{t("Presentation")}</legend>
+    <LanguagePicker settings={value} update={update} /><LanguagePicker settings={value} update={update} subtitles />
+    <label>{t("Graphics")} <select value={value.graphics} onChange={event => update({ ...value, graphics: graphicsQuality(event.target.value) })}>
+      {Object.entries(graphicsPresets).map(([key, preset]) => <option key={key} value={key}>{local(preset.title)}</option>)}
     </select></label>
-    {channels.map(([key, label]) => <label key={key}>{label} <input type="range" min="0" max="1" step=".05" value={value[key]}
+    {channels.map(([key, label]) => <label key={key}>{local(label)} <input type="range" min="0" max="1" step=".05" value={value[key]}
       onChange={event => update({ ...value, [key]: Number(event.target.value) })} /></label>)}
-    <label><input type="checkbox" checked={value.reduced} onChange={event => update({ ...value, reduced: event.target.checked })} /> Reduced motion</label>
-    <label><input type="checkbox" checked={value.coaching} onChange={event => update({ ...value, coaching: event.target.checked })} /> Classic play tips</label>
-    <label><input type="checkbox" checked={value.aura} onChange={event => update({ ...value, aura: event.target.checked })} /> Aura captions</label>
-    <label><input type="checkbox" checked={value.highlights} onChange={event => update({ ...value, highlights: event.target.checked })} /> Highlight suggestions</label>
-    <label><input type="checkbox" checked={value.shake} onChange={event => update({ ...value, shake: event.target.checked })} /> Screen shake</label>
+    <label><input type="checkbox" checked={value.reduced} onChange={event => update({ ...value, reduced: event.target.checked })} /> {t("Reduced motion")}</label>
+    <label><input type="checkbox" checked={value.coaching} onChange={event => update({ ...value, coaching: event.target.checked })} /> {t("Classic play tips")}</label>
+    <label><input type="checkbox" checked={value.aura} onChange={event => update({ ...value, aura: event.target.checked })} /> {t("Aura captions")}</label>
+    <label><input type="checkbox" checked={value.highlights} onChange={event => update({ ...value, highlights: event.target.checked })} /> {t("Highlight suggestions")}</label>
+    <label><input type="checkbox" checked={value.shake} onChange={event => update({ ...value, shake: event.target.checked })} /> {t("Screen shake")}</label>
   </fieldset>
     <details className="mobile-settings">
-      <summary>Touch controls</summary>
-      <fieldset className="presentation-settings" aria-label="Touch controls">
-        <label>Joystick position <select value={value.touch.floating ? 'floating' : 'fixed'}
+      <summary>{t("Touch controls")}</summary>
+      <fieldset className="presentation-settings" aria-label={t("Touch controls")}>
+        <label>{t("Joystick position")} <select value={value.touch.floating ? 'floating' : 'fixed'}
           onChange={event => update({ ...value, touch: { ...value.touch, floating: event.target.value === 'floating' } })}>
-          <option value="fixed">Fixed</option><option value="floating">Floating</option>
+          <option value="fixed">{t("Fixed")}</option><option value="floating">{t("Floating")}</option>
         </select></label>
         {([
           ['stickSize', 'Joystick size', 72, 112, 4], ['sensitivity', 'Joystick sensitivity', .65, 1.6, .05],
           ['deadZone', 'Joystick dead zone', .04, .3, .01], ['aimAssist', 'Casual repair assist', 0, 1, .05],
           ['cameraSensitivity', 'Free camera sensitivity', .5, 2, .05],
-        ] as const).map(([key, label, min, max, step]) => <label key={key}>{label}
+        ] as const).map(([key, label, min, max, step]) => <label key={key}>{local(label)}
           <input type="range" min={min} max={max} step={step} value={value.touch[key]}
             onChange={event => update({ ...value, touch: { ...value.touch, [key]: Number(event.target.value) } })} />
         </label>)}
         <label><input type="checkbox" checked={value.touch.leftHanded}
-          onChange={event => update({ ...value, touch: { ...value.touch, leftHanded: event.target.checked } })} /> Left-handed layout</label>
+          onChange={event => update({ ...value, touch: { ...value.touch, leftHanded: event.target.checked } })} /> {t("Left-handed layout")}</label>
         {typeof navigator.vibrate === 'function' && <label><input type="checkbox" checked={value.touch.haptics}
-          onChange={event => update({ ...value, touch: { ...value.touch, haptics: event.target.checked } })} /> Haptic feedback</label>}
+          onChange={event => update({ ...value, touch: { ...value.touch, haptics: event.target.checked } })} /> {t("Haptic feedback")}</label>}
       </fieldset>
     </details>
-    <button className="quiet-button" onClick={() => update(defaultPresentation())}>Reset settings to defaults</button>
+    <button className="quiet-button" onClick={() => update(defaultPresentation())}>{t("Reset settings to defaults")}</button>
   </>
 }
 
 export function ChallengeHud({ result, finish }: { result: ChallengeResult; finish: () => void }) {
+  const { t, label: local } = useText()
   const task = challengeSpec(result.id)
   const progress = result.id === 'turf' ? `${result.progress.toFixed(1)} / 99%`
-    : result.id === 'rivals' ? `Rank ${result.progress || '—'} / top 8`
+    : result.id === 'rivals' ? t('Rank {rank} / top 8', { rank: result.progress || '—' })
     : `${Math.min(task.target, Math.floor(result.progress))} / ${task.target}`
-  return <section className="challenge-hud" aria-label="Challenge progress">
-    <strong>{task.name}</strong>
-    <span className="challenge-time">{task.seconds ? `${Math.ceil(result.seconds)}s` : `${Math.floor(result.elapsed)}s`}</span>
-    <div>{progress}{result.health !== undefined ? ` · ${Math.ceil(result.health)}% integrity` : ''}</div>
-    <p>{task.objective}</p>
-    {result.id === 'survival' && result.elapsed >= 45 && <button onClick={finish}>Bank this run</button>}
+  return <section className="challenge-hud" aria-label={t("Challenge progress")}>
+    <strong>{local(task.name)}</strong>
+    <span className="challenge-time">{local(task.seconds ? `${Math.ceil(result.seconds)}s` : `${Math.floor(result.elapsed)}s`)}</span>
+    <div>{local(progress)}{local(result.health !== undefined ? ' · ' + t('{count}% integrity', { count: Math.ceil(result.health) }) : '')}</div>
+    <p>{local(task.objective)}</p>
+    {result.id === 'survival' && result.elapsed >= 45 && <button onClick={finish}>{t("Bank this run")}</button>}
   </section>
 }
 
 export function EarnedAchievements({ score }: { score: Score }) {
+  const { label } = useText()
   return score.earned?.length ? <p className="record-note">
-    <span aria-hidden="true">✦ </span>{score.earned.map(id => achievementNames[id][0]).join(' · ')}
+    <span aria-hidden="true">✦ </span>{score.earned.map(id => label(achievementNames[id][0])).join(' · ')}
   </p> : null
 }
 
@@ -114,6 +119,8 @@ function resultData(score: Score, name: string, best?: number) {
 }
 
 export function ShareResults({ score, name, best }: { score: Score; name: string; best?: number }) {
+  const { t, label: local } = useText()
+  const { locale } = useText()
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [portrait, setPortrait] = useState<File>()
@@ -124,11 +131,11 @@ export function ShareResults({ score, name, best }: { score: Score; name: string
   useEffect(() => {
     if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return
     let active = true
-    void import('../game/resultCard').then(({ resultImage }) => resultImage(resultData(score, name, best), true))
+    void import('../game/resultCard').then(({ resultImage }) => resultImage(resultData(score, name, best), true, locale))
       .then(file => { if (active && navigator.canShare({ files: [file] })) setPortrait(file) })
       .catch(() => {})
     return () => { active = false }
-  }, [score, name, best])
+  }, [score, name, best, locale])
   useEffect(() => () => { if (imageURL) URL.revokeObjectURL(imageURL) }, [imageURL])
 
   async function download(isPortrait: boolean) {
@@ -136,7 +143,7 @@ export function ShareResults({ score, name, best }: { score: Score; name: string
     setStatus('')
     try {
       const { downloadCard, resultImage } = await import('../game/resultCard')
-      const file = isPortrait && portrait ? portrait : await resultImage(resultData(score, name, best), isPortrait)
+      const file = isPortrait && portrait ? portrait : await resultImage(resultData(score, name, best), isPortrait, locale)
       setImageURL(URL.createObjectURL(file))
       downloadCard(file)
       setStatus('Image ready')
@@ -168,30 +175,31 @@ export function ShareResults({ score, name, best }: { score: Score; name: string
   }
 
   return <div className="share-actions">
-    <button disabled={busy} onClick={() => void download(false)}>Square PNG</button>
-    <button disabled={busy} onClick={() => void download(true)}>Portrait PNG</button>
-    {portrait && <button onClick={() => void shareImage()}>Share image</button>}
-    <button onClick={() => void copyLink()}>Copy game link</button>
-    {imageURL && <a href={imageURL} target="_blank" rel="noopener noreferrer">Open image</a>}
-    {showLink && <input aria-label="Game link" value={gameLink} readOnly onFocus={event => event.currentTarget.select()} />}
-    {status && <span role="status">{status}</span>}
+    <button disabled={busy} onClick={() => void download(false)}>{t("Square PNG")}</button>
+    <button disabled={busy} onClick={() => void download(true)}>{t("Portrait PNG")}</button>
+    {portrait && <button onClick={() => void shareImage()}>{t("Share image")}</button>}
+    <button onClick={() => void copyLink()}>{t("Copy game link")}</button>
+    {imageURL && <a href={imageURL} target="_blank" rel="noopener noreferrer">{t("Open image")}</a>}
+    {showLink && <input aria-label={t("Game link")} value={gameLink} readOnly onFocus={event => event.currentTarget.select()} />}
+    {status && <span role="status">{local(status)}</span>}
   </div>
 }
 
 export function ChallengeResults({ score, name, best, retry, menu }: { score: Score; name: string; best?: number; retry: () => void; menu: () => void }) {
+  const { t, label: local } = useText()
   const result = score.challenge!
   const cleared = result.status === 'cleared'
   return <>
-    <div className="result-rank">{cleared ? 'Challenge cleared' : 'Challenge failed'}</div>
-    <h2 id="result-title">{challenges[result.id].name}</h2>
-    <p>{challenges[result.id].objective}</p>
-    <dl className="result-stats"><div><dt>Score</dt><dd>{result.score}</dd></div>
-      <div><dt>Time</dt><dd>{result.elapsed.toFixed(1)}s</dd></div>
-      <div><dt>Repairs</dt><dd>{score.repairs}</dd></div><div><dt>Structures broken</dt><dd>{score.destroyed ?? 0}</dd></div></dl>
-    {score.record && <p className="record-note">{score.record}</p>}
+    <div className="result-rank">{local(cleared ? 'Challenge cleared' : 'Challenge failed')}</div>
+    <h2 id="result-title">{local(challenges[result.id].name)}</h2>
+    <p>{local(challenges[result.id].objective)}</p>
+    <dl className="result-stats"><div><dt>{t("Score")}</dt><dd>{local(result.score)}</dd></div>
+      <div><dt>{t("Time")}</dt><dd>{local(result.elapsed.toFixed(1))}{t("s")}</dd></div>
+      <div><dt>{t("Repairs")}</dt><dd>{local(score.repairs)}</dd></div><div><dt>{t("Structures broken")}</dt><dd>{local(score.destroyed ?? 0)}</dd></div></dl>
+    {score.record && <p className="record-note">{local(score.record)}</p>}
     <EarnedAchievements score={score} />
     <ShareResults name={name} score={score} best={best} />
-    <div className="result-actions"><button className="action" autoFocus onClick={retry}>Retry <span aria-hidden="true">↻</span></button>
-      <button className="quiet-button" onClick={menu}>Main menu</button></div>
+    <div className="result-actions"><button className="action" autoFocus onClick={retry}>{t("Retry")} <span aria-hidden="true">↻</span></button>
+      <button className="quiet-button" onClick={menu}>{t("Main menu")}</button></div>
   </>
 }
