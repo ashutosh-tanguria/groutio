@@ -95,6 +95,7 @@ function waitFor(video: HTMLVideoElement, event: 'loadeddata', signal: AbortSign
 
 export async function exportReel(clip: Clip, options: ReelOptions, progress: (value: number) => void, signal: AbortSignal) {
   if (/[\u0900-\u097f]/.test(options.caption)) await document.fonts.load('24px GroutHindi', options.caption)
+  signal.throwIfAborted()
   const url = URL.createObjectURL(clip.blob)
   const video = document.createElement('video')
   video.playsInline = true
@@ -137,6 +138,7 @@ export async function exportReel(clip: Clip, options: ReelOptions, progress: (va
       video.addEventListener('ended', () => resolve(), { once: true, signal })
       video.addEventListener('error', () => reject(new Error('The source video stopped playing.')), { once: true, signal })
       const render = () => {
+        if (signal.aborted) return
         drawReel(ctx, video, options, clip)
         progress(clamp(video.currentTime / clip.seconds, 0, .99))
         raf = requestAnimationFrame(render)

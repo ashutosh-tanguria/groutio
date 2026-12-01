@@ -9,10 +9,31 @@ async function checkedFetch(url, file) {
   for (const cache of ['default', 'reload']) {
     const response = await fetch(url, { cache, redirect: 'error' })
     if (!response.ok) throw new Error('Missing ' + file.path)
-    const buffer = await response.clone().arrayBuffer()
+    const reader = response.clone().body?.getReader()
+    if (!reader) throw new Error('Empty ' + file.path)
+    const buffer = new Uint8Array(file.bytes)
+    let used = 0
+    let sizeMatches = true
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (value.byteLength > buffer.length - used) {
+        // Cancelling one tee branch can wait for the other branch.
+        void reader.cancel().catch(() => {})
+        sizeMatches = false
+        break
+      }
+      buffer.set(value, used)
+      used += value.byteLength
+    }
+    if (!sizeMatches || used !== buffer.length) {
+      void response.body?.cancel().catch(() => {})
+      continue
+    }
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))
     const hex = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')
     if (hex === file.digest) return response
+    void response.body?.cancel().catch(() => {})
   }
   throw new Error('Wrong release for ' + file.path)
 }
@@ -86,7 +107,7 @@ self.addEventListener('fetch', event => {
       try { await cache.put(key, response.clone()) } catch { /* online play still works */ }
       return response
     })())
-  } else if (url.pathname.startsWith(scope.pathname + 'assets/') && /-[\w-]+\.js$/.test(url.pathname)) {
+  } else if (url.pathname.startsWith(scope.pathname + 'assets/') && /-[\w-]+\.(?:js|css|woff2)$/.test(url.pathname)) {
     event.respondWith((async () => {
       const variants = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== version)
       for (const cacheName of variants.reverse()) {

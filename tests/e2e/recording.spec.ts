@@ -32,7 +32,7 @@ test('records a real Brainrot moment with game audio and exports playable canvas
   await page.keyboard.down('KeyF')
   await expect(page.getByTestId('chaos-score')).toHaveText('50 pts')
   await page.keyboard.up('KeyF')
-  await expect(page.locator('.highlight-toast')).toContainText('Dil toota')
+  await expect(page.locator('.highlight-toast')).toContainText('Broken heart? Just grout it.')
   await page.screenshot({ path: info.outputPath('capture-in-game.png') })
   await expect(page.locator('.capture-indicator')).toContainText(/Recording · [2-9]s/)
   await page.getByRole('button', { name: 'Stop', exact: true }).click()

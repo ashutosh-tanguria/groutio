@@ -198,3 +198,8 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 ## Phase 8B presentation audit
 
 - Improved opening Brainrot guidance, quiet ASMR presentation, restoration labels and character pose transitions. Production build and both focused casually paced Chromium scenarios passed. Next checkpoint is the offline, capture, security and performance audit.
+
+## Phase 8C security and reliability audit
+
+- Bounded worker verification by declared asset size, retained hashed CSS and fonts for old tabs, and guarded the reel paint callback after cancellation. Production build and all five focused offline scenarios passed. The dependency audit returned zero advisories.
+- Remaining release evidence is in Phase 8D. See [security and privacy review](PHASE_8.md).

@@ -85,13 +85,14 @@ test('failed updates preserve the current cache and wait for explicit activation
   const root = resolve('dist')
   const [shell, sw] = await Promise.all([readFile(resolve(root, 'index.html'), 'utf8'), readFile(resolve(root, 'sw.js'), 'utf8')])
   const nextShell = shell.replace('</head>', '<meta name="test-release" content="2"></head>')
-  const nextSW = sw.replace(/const RELEASE = "[^"]+"/, 'const RELEASE = "test-version-2"').replace(hash(shell), hash(nextShell))
+  const nextSW = sw.replace(/const RELEASE = "[^"]+"/, 'const RELEASE = "test-version-2"')
+    .replace(`"digest":"${hash(shell)}","bytes":${Buffer.byteLength(shell)}`, `"digest":"${hash(nextShell)}","bytes":${Buffer.byteLength(nextShell)}`)
   let release = 1
   let broken = false
   const types: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json', glb: 'model/gltf-binary', woff2: 'font/woff2' }
   const host = createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname.replace(/^\//, '') || 'index.html'
-    if (broken && path === 'assets/mistri.glb') { res.writeHead(503).end(); return }
+    if (broken && path === 'assets/mistri.glb') { res.end(Buffer.alloc(512 * 1024)); return }
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', types[path.split('.').at(-1)!] ?? 'application/octet-stream')
     if (path === 'sw.js') { res.end(release === 1 ? sw : nextSW); return }
