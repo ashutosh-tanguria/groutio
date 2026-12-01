@@ -3,7 +3,7 @@
 **If it exists, grout it.** An original colorful 3D Indian comedy territory game and physics sandbox. Play in a browser without signing in.
 
 ## Status
-Brainrot, Grout ASMR, Classic, Sandbox, Practice, twelve Challenges and a rotating Daily Challenge are playable in Grout Nagar. Classic supports up to fifteen rivals, twelve powers and ten dynamic world events. Records, wardrobe unlocks and settings save on this browser. Results can be downloaded as branded PNGs. See [development progress](docs/PROGRESS.md) and the [Play Anywhere verification](docs/PHASE_6.md).
+Brainrot, Grout ASMR, Classic, Sandbox, Practice, twelve Challenges and a rotating Daily Challenge are playable in Grout Nagar. Classic supports up to fifteen rivals, twelve powers and ten dynamic world events. Records, wardrobe unlocks and settings save on this browser. Results can be downloaded as branded PNGs. Supported browsers can record gameplay, keep clips in a local gallery and export vertical reels. See [development progress](docs/PROGRESS.md) and [Phase 7 verification](docs/PHASE_7.md).
 
 ## Product
 Players control a blocky mistri with a grout tool. Gather supplies, fill potholes, claim colored land, upgrade and cause cartoon chaos. Classic is a 3–5 minute timed match with AI competitors; Sandbox offers unrestricted experimentation. Original Hinglish comedy and quick replayable sessions make it suitable for short gameplay clips. Gameplay must remain entertaining after the meme trend fades.
@@ -49,6 +49,10 @@ node scripts/benchmark.mjs
 ```
 
 The production site builds to `dist/`. Use `npm run assets` to regenerate both original GLBs from [the asset script](scripts/generate-assets.mjs). See [asset provenance](public/assets/LICENSES.md).
+
+## Clips and friend challenges
+
+During a run, open **Recording controls** to start manual or rolling capture. Choose whether to include game audio. Stop to download a clip or open **Clips** from pause or results to save it locally and create a reel. From results, use **Challenge a friend** to copy a setup or share a self-reported target. Recipients choose when to play.
 
 ## Release boundaries
 Desktop and touch browser controls, locally simulated rivals and local saves. See the Phase 6 verification matrix for device and browser coverage. Online PvP, multiple maps, cross-device progress, global leaderboard, native Android packaging and monetization are future features. Local leaderboard only until a real backend exists.

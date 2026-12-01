@@ -19,7 +19,12 @@ function open() {
 function validClip(value: unknown): value is SavedClip {
   if (!value || typeof value !== 'object') return false
   const clip = value as SavedClip
-  return typeof clip.id === 'string' && typeof clip.title === 'string' && typeof clip.created === 'number'
+  return typeof clip.id === 'string' && typeof clip.title === 'string' && clip.title.length <= 60
+    && typeof clip.mode === 'string' && typeof clip.match === 'string' && typeof clip.audio === 'boolean'
+    && Number.isFinite(clip.created) && (clip.caption === undefined || typeof clip.caption === 'string' && clip.caption.length <= 120)
+    && (clip.highlight === undefined || typeof clip.highlight === 'string')
+    && (clip.framing === undefined || Array.isArray(clip.framing) && clip.framing.length <= 340
+      && clip.framing.every(point => point && Number.isFinite(point.seconds) && Number.isFinite(point.x) && Number.isFinite(point.y)))
     && Number.isFinite(clip.seconds) && clip.seconds > 0 && clip.seconds <= 65
     && clip.blob instanceof Blob && clip.blob.size > 0 && clip.blob.size <= maxClipBytes
     && /^(video\/webm|video\/mp4)(;|$)/.test(clip.blob.type)

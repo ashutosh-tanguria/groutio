@@ -924,3 +924,12 @@ select:focus-visible, summary:focus-visible { outline: 3px solid #299981; outlin
 .result-invite summary { cursor: pointer; }
 .shared-result { margin: 8px 0; }
 .result-invite > label { display: block; margin-top: 7px; }
+
+.capture-indicator { pointer-events: none; }
+.capture-indicator button { pointer-events: auto; }
+.sandbox:not(.brainrot, .asmr, .challenge-game) .capture-indicator {
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}

@@ -18,6 +18,9 @@ Updated 1 December 2026.
 | 5D Casual modes | Chromium verified | Brainrot, ASMR, transformations and separate local scores. |
 | 6 Play Anywhere | Browser verified | Mobile controls, adaptive graphics, install and offline flows, save backups, WebGL recovery and sharing fallbacks. Physical-device checks remain open. |
 | 7A Recording | Chromium verified | Optional manual and rolling canvas capture, ranked highlights and internal game audio. |
+| 7B Gallery and reels | Chromium verified | Local gallery, offline playback and actual vertical and square re-exports. |
+| 7C Friend links | Chromium verified | Seeded invitations, local comparisons and result cards. |
+| 7D Launch preparation | Browser and media verified | Scripted footage, static and offline launch checks, performance and playtest material. |
 
 ## Classic rules and implementation
 
@@ -174,3 +177,10 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - Added versioned links, explicit play after arrival, seeded setups, local target comparisons, recent results and copy/native sharing fallbacks. Added four result-card themes using actual game data and ASMR start/end frames.
 - Production build passed. Chromium verified link validation, shared ASMR comparison and card export, seeded Brainrot replay, challenge entry and existing compatibility flows. Focused unit assertions cover URL round-trips, limits and invalid input.
 - Next checkpoint packages scripted launch footage, static readiness, playtest instructions and production performance evidence.
+
+## Phase 7D launch preparation
+
+- Prepared the original social preview, eight playable samples, a screenshot sheet, three result cards, 15 short-form concepts and the voluntary playtest guide. The Classic script reproduced a 17.4% to 17.0% win.
+- Typecheck, production build, 115 unit tests and 36 production Chromium scenarios passed. Firefox capture and WebKit’s metadata-only fallback passed their production smokes. Verified nested scope, CSP, manifest, model type and an offline Daily link.
+- The 15-rival Classic sample measured 59.0 FPS without capture and 57.4 FPS with audio capture. The through-Play transfer was 603,199 bytes. [Phase 7 evidence](PHASE_7.md)
+- Start Phase 8 at the local commit titled `Prepare Phase 7 launch evidence and verification`. First verify install, recording, rotation and real OS sharing on Android and iPhone. Then recruit volunteer playtesters. Alternate replay cameras, time effects and native social delivery are open.

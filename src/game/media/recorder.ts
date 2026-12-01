@@ -98,6 +98,7 @@ export class GameRecorder {
   private encoder?: ReturnType<typeof encode>
   private started = 0
   private lastFrame = 0
+  private reducedRate = false
   private nextFrame = 0
   private frames: FramePoint[] = []
   private lastPoint = -1
@@ -144,10 +145,18 @@ export class GameRecorder {
       }
     }
     const seconds = (now - this.started) / 1000
-    if (now + .25 < this.nextFrame) return
-    this.nextFrame = Math.max(this.nextFrame + 1000 / preset.fps, now)
-    this.slow = now - this.lastFrame > 76 ? this.slow + 1 : Math.max(0, this.slow - 1)
+    const frameTime = now - this.lastFrame
     this.lastFrame = now
+    this.slow = Math.max(0, this.slow + (frameTime > 32 ? Math.min(100, frameTime) : -frameTime * 2))
+    if (this.slow >= 800 && !this.reducedRate) {
+      this.reducedRate = true
+      this.update({ seconds, available: !!this.recent || seconds >= 2, active: true,
+        warning: 'Capture is sampling fewer frames to keep the game responsive.' })
+      if (this.config.rolling) this.config.quality = 'light'
+    }
+    const fps = this.reducedRate ? Math.min(15, preset.fps) : preset.fps
+    if (now + .25 < this.nextFrame) return
+    this.nextFrame = Math.max(this.nextFrame + 1000 / fps, now)
     this.duration = seconds
     this.gameRange[1] = gameTime
     const bounds = this.draw(source)
@@ -162,15 +171,8 @@ export class GameRecorder {
       this.since = now
       this.update({ seconds, available: !!this.recent || seconds >= 2, active: true })
     }
-    if (this.slow > 32) {
-      this.slow = 0
-      if (this.config.rolling && this.config.quality !== 'light') {
-        this.config.quality = 'light'
-        this.update({ seconds, available: true, active: true, warning: 'Capture switched to Lightweight after slow frames.' })
-        void this.rotate()
-      } else {
-        this.finish('Capture stopped after sustained slow frames.')
-      }
+    if (this.slow >= 3500) {
+      this.finish('Capture stopped after sustained slow frames.')
     } else if (seconds >= (this.config.rolling || 60)) {
       if (this.config.rolling) void this.rotate()
       else this.finish('Recording reached the 60-second limit.')

@@ -31,7 +31,37 @@ for (const name of process.argv.slice(2).length ? process.argv.slice(2) : ['chro
     await expect(page.getByLabel('Restoration tools')).toBeVisible()
     await button('Pause').click()
     await button('Resume').click()
-    await button('Finish session').click()
+    let capture = 'not sampled'
+    if (process.env.GROUT_SMOKE_CAPTURE === '1') {
+      stage = 'canvas capture'
+      await button('Recording controls').click()
+      const start = button('Start recording')
+      const unsupported = page.getByText('This browser doesn’t support game video recording.', { exact: false })
+      await expect(start.or(unsupported)).toBeVisible()
+      if (await start.isVisible()) {
+        await page.getByLabel('Include game audio').check()
+        await button('Start recording').click()
+        await expect(page.locator('.capture-indicator')).toContainText(/Recording · [2-9]s/)
+        await button('Finish session').click()
+        await button('Review recording').click()
+        const clip = page.locator('.media-gallery > video')
+        await expect.poll(() => clip.evaluate(video => video.videoWidth)).toBeGreaterThan(0)
+        const shape = await clip.evaluate(async video => {
+          video.muted = true
+          await video.play()
+          return [video.videoWidth, video.videoHeight]
+        })
+        const pendingClip = page.waitForEvent('download')
+        await button('Download clip').click()
+        const file = await pendingClip
+        capture = { container: file.suggestedFilename().split('.').at(-1), size: shape }
+        await page.getByRole('dialog', { name: 'Highlight gallery' }).getByRole('button', { name: 'Close', exact: true }).click()
+      } else {
+        capture = 'metadata-only fallback'
+        await button('Close recording controls').click()
+        await button('Finish session').click()
+      }
+    } else await button('Finish session').click()
     const pending = page.waitForEvent('download')
     await button('Square PNG').click()
     expect((await pending).suggestedFilename()).toBe('grout-result-square.png')
@@ -46,7 +76,7 @@ for (const name of process.argv.slice(2).length ? process.argv.slice(2) : ['chro
     await button('Play Brainrot').click()
     await expect(page.getByRole('timer')).toBeVisible()
     expect(documentErrors).toEqual([])
-    console.log(JSON.stringify({ engine: name, version: browser.version(), viewport, status: 'passed' }))
+    console.log(JSON.stringify({ engine: name, version: browser.version(), viewport, capture, status: 'passed' }))
   } catch (error) {
     console.log(JSON.stringify({ engine: name, version: browser?.version(), viewport, status: 'failed', stage, error: error.message.slice(0, 1500) }))
     process.exitCode = 1
