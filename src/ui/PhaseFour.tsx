@@ -3,6 +3,7 @@ import { graphicsPresets, graphicsQuality } from '../game/render/quality'
 import { useEffect, useState } from 'react'
 import { challenges, challengeSpec, type ChallengeResult } from '../game/core/challenges'
 import { powers } from '../game/core/powers'
+import { restorationTypes } from '../game/core/restoration'
 import { achievementNames } from '../game/profile'
 import type { Score } from '../game/session'
 
@@ -75,25 +76,44 @@ export function resultTitle(score: Score) {
   return 'Engineering Failed Successfully'
 }
 
-function resultData(score: Score, name: string) {
+export function casualResultTitle(score: Score) {
+  const points = score.brainrot?.points
+  if (points !== undefined) return points >= 180 ? 'Grout Bhagwan' : points >= 55 ? 'Certified Jugaadu' : 'Chai Break Intern'
+  return score.restoration?.complete ? 'Sukoon restored.' : 'A quiet chai break.'
+}
+
+function resultData(score: Score, name: string, best?: number) {
   const player = score.standings.find(entry => entry.id === 1)
-  const challenge = score.challenge
+  const task = score.challenge
+  const asmr = score.casual === 'asmr' && score.restoration
+  const theme = score.brainrot ? 'brainrot' : asmr ? 'asmr' : task ? 'challenge' : 'classic'
+  const metrics: [string, string][] = score.brainrot ? [
+    ['CHAOS POINTS', String(score.brainrot.points)], ['ACTION TYPES', String(score.brainrot.variety)],
+    ['POWER TYPES USED', String(score.powersUsed?.length ?? 0)], ['STRUCTURES BROKEN', String(score.destroyed ?? 0)],
+    ['PROJECTS RESTORED', String(score.restoration?.complete ?? 0)],
+  ] : asmr ? [
+    ['PROJECTS RESTORED', `${asmr.complete} / ${asmr.total}`], ['COMPLETION', `${Math.round(asmr.complete * 100 / asmr.total)}%`],
+    ['GROUT STROKES', String(asmr.strokes)],
+  ] : task ? [
+    ['SCORE', String(task.score)], [task.status === 'cleared' ? 'CLEAR TIME' : 'TIME PLAYED', `${task.elapsed.toFixed(1)}s`],
+    ...(best === undefined ? [] : [['PERSONAL BEST', String(best)] as [string, string]]),
+    ['REPAIRS', String(score.repairs)],
+  ] : [
+    ['TURF', `${(player?.percent ?? 0).toFixed(2)}%`], ['RANK', `#${player?.rank ?? 1}`], ['TILES CAPTURED', String(score.captured)],
+    ['BEST COMBO', `×${score.bestCombo}`], ['REPAIRS', String(score.repairs)], ['FINAL TILES', String(player?.cells ?? 0)],
+  ]
   return {
-    name, mode: score.casual === 'brainrot' ? 'Brainrot' : score.casual === 'asmr' ? 'Grout ASMR' : challenge ? `${challenge.day ? 'Daily · ' : ''}${challenges[challenge.id].name}` : 'Classic',
-    score: score.brainrot?.points ?? challenge?.score ?? player?.cells ?? 0, rank: challenge && challenge.id !== 'rivals' ? undefined : player?.rank,
-    territory: player?.percent, combo: score.bestCombo, repairs: score.repairs, destroyed: score.destroyed ?? 0,
+    name, theme, mode: score.brainrot ? 'Brainrot' : asmr ? 'Grout ASMR' : task ? `${task.day ? 'Daily · ' : ''}${challenges[task.id].name}` : 'Classic',
+    outcome: score.casual ? casualResultTitle(score) : task ? task.status === 'cleared' ? 'Challenge cleared' : 'Challenge failed'
+      : player?.rank === 1 ? 'Winner' : 'Round complete',
     powers: (score.powersUsed ?? []).map(id => powers[id].name), record: score.record,
-    metrics: score.casual === 'asmr' ? [['PROJECTS RESTORED', String(score.restoration?.complete ?? 0)],
-      ['GROUT STROKES', String(score.restoration?.strokes ?? 0)]] : score.brainrot
-      ? [['CHAOS POINTS', String(score.brainrot.points)], ['ACTION TYPES', String(score.brainrot.variety)],
-        ['PROJECTS RESTORED', String(score.restoration?.complete ?? 0)], ['STRUCTURES BROKEN', String(score.destroyed ?? 0)]]
-      : undefined,
-    caption: score.casual === 'asmr' ? 'Sukoon restored.' : score.casual === 'brainrot' ? 'Ghar banane aaya tha…'
-      : challenge?.status === 'failed' ? 'Engineering Failed Successfully' : resultTitle(score),
+    metrics, images: score.restorationImages?.after ? score.restorationImages : undefined,
+    caption: score.highlight ?? (asmr ? restorationTypes[asmr.featured].name : score.casual ? casualResultTitle(score)
+      : task?.status === 'failed' ? 'Engineering Failed Successfully' : resultTitle(score)),
   } satisfies Parameters<typeof import('../game/resultCard').resultImage>[0]
 }
 
-export function ShareResults({ score, name }: { score: Score; name: string }) {
+export function ShareResults({ score, name, best }: { score: Score; name: string; best?: number }) {
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [portrait, setPortrait] = useState<File>()
@@ -104,11 +124,11 @@ export function ShareResults({ score, name }: { score: Score; name: string }) {
   useEffect(() => {
     if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return
     let active = true
-    void import('../game/resultCard').then(({ resultImage }) => resultImage(resultData(score, name), true))
+    void import('../game/resultCard').then(({ resultImage }) => resultImage(resultData(score, name, best), true))
       .then(file => { if (active && navigator.canShare({ files: [file] })) setPortrait(file) })
       .catch(() => {})
     return () => { active = false }
-  }, [score, name])
+  }, [score, name, best])
   useEffect(() => () => { if (imageURL) URL.revokeObjectURL(imageURL) }, [imageURL])
 
   async function download(isPortrait: boolean) {
@@ -116,7 +136,7 @@ export function ShareResults({ score, name }: { score: Score; name: string }) {
     setStatus('')
     try {
       const { downloadCard, resultImage } = await import('../game/resultCard')
-      const file = isPortrait && portrait ? portrait : await resultImage(resultData(score, name), isPortrait)
+      const file = isPortrait && portrait ? portrait : await resultImage(resultData(score, name, best), isPortrait)
       setImageURL(URL.createObjectURL(file))
       downloadCard(file)
       setStatus('Image ready')
@@ -158,7 +178,7 @@ export function ShareResults({ score, name }: { score: Score; name: string }) {
   </div>
 }
 
-export function ChallengeResults({ score, name, retry, menu }: { score: Score; name: string; retry: () => void; menu: () => void }) {
+export function ChallengeResults({ score, name, best, retry, menu }: { score: Score; name: string; best?: number; retry: () => void; menu: () => void }) {
   const result = score.challenge!
   const cleared = result.status === 'cleared'
   return <>
@@ -170,7 +190,7 @@ export function ChallengeResults({ score, name, retry, menu }: { score: Score; n
       <div><dt>Repairs</dt><dd>{score.repairs}</dd></div><div><dt>Structures broken</dt><dd>{score.destroyed ?? 0}</dd></div></dl>
     {score.record && <p className="record-note">{score.record}</p>}
     <EarnedAchievements score={score} />
-    <ShareResults name={name} score={score} />
+    <ShareResults name={name} score={score} best={best} />
     <div className="result-actions"><button className="action" autoFocus onClick={retry}>Retry <span aria-hidden="true">↻</span></button>
       <button className="quiet-button" onClick={menu}>Main menu</button></div>
   </>

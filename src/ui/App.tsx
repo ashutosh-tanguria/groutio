@@ -12,8 +12,10 @@ import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool
 import { Entrants, MatchLadder, MatchResults, MatchTimer } from './MatchHud'
 import { difficulties, difficultyKeys, type Difficulty } from '../game/core/rivalProfiles'
 import { secrets } from '../game/core/secrets'
-import { challengeSpec } from '../game/core/challenges'
-import { discover, freshProfile, readProfile, recordRun, writeProfile, type Profile } from '../game/profile'
+import { challenges, challengeSpec } from '../game/core/challenges'
+import { clearRecentRuns, parseInvitation, rememberRun, targetLabel, type Invitation, type InvitationResult } from '../game/invitation'
+import { FriendInvite, InviteActions } from './InviteActions'
+import { dailyKey, discover, freshProfile, readProfile, recordRun, writeProfile, type Profile } from '../game/profile'
 import { ChallengeHud, ChallengeResults, PresentationControls, type Hub } from './PhaseFour'
 import { WorldHud } from './WorldHud'
 import { ChaosHud } from './ChaosHud'
@@ -154,6 +156,10 @@ export function App() {
   const [suggestion, setSuggestion] = useState<Moment>()
   const [draftClip, setDraftClip] = useState<Clip>()
   const [galleryOpen, setGalleryOpen] = useState(false)
+  const [playingInvite, setPlayingInvite] = useState<Invitation>()
+  const recentMatch = useRef('')
+  const [shareMenu, setShareMenu] = useState(false)
+  const [shareMode, setShareMode] = useState<'game' | 'brainrot' | 'classic' | 'sandbox' | 'asmr'>('game')
   const [captureOpen, setCaptureOpen] = useState(false)
   const [captureLoaded, setCaptureLoaded] = useState(false)
   const focusAfterAction = useRef(false)
@@ -163,6 +169,11 @@ export function App() {
   const [loadedModels, setLoadedModels] = useState(0)
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading')
   const pwa = usePwa(load === 'ready')
+  const [incoming, setIncoming] = useState<InvitationResult>(() => {
+    const share = parseInvitation(location.search)
+    const legacy = new URLSearchParams(location.search).get('play')
+    return share ?? (!pwa.installed && (legacy === 'brainrot' || legacy === 'asmr') ? { invitation: { mode: legacy } } : undefined)
+  })
   const [mode, setMode] = useState<Mode>('menu')
   const [options, setOptions] = useState<ClassicOptions>(DEFAULT_CLASSIC)
   const [workshopOptions, setWorkshopOptions] = useState<SandboxOptions>(DEFAULT_SANDBOX)
@@ -217,7 +228,11 @@ export function App() {
       setAura('')
       setShowProject(true)
     }
-    if (reset) setHub(undefined)
+    if (reset) {
+      setHub(undefined)
+      setShareMenu(false)
+      if (next === 'menu' || config !== undefined) setPlayingInvite(undefined)
+    }
     setConfirmReset(false)
     if (config !== undefined) {
       setWorkshopTool(config && 'challenge' in config ? challengeSpec(config.challenge).tools?.[0] ?? 'grout' : 'grout')
@@ -288,7 +303,7 @@ export function App() {
   }, [presentation, profile.equipped, attempt])
 
   useEffect(() => {
-    if (load !== 'ready') return
+    if (load !== 'ready' || incoming) return
     const play = shortcut.current
     shortcut.current = null
     if (play === 'brainrot' || play === 'asmr') {
@@ -297,7 +312,7 @@ export function App() {
       history.replaceState(history.state, '', url)
       change('game', true, { casual: play })
     }
-  }, [change, load])
+  }, [change, incoming, load])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -363,6 +378,31 @@ export function App() {
     changeSettings({ ...presentation, zoom: value })
   }
 
+  function dismissInvite() {
+    setIncoming(undefined)
+    shortcut.current = null
+    const url = new URL(location.href)
+    url.search = ''
+    history.replaceState(history.state, '', url)
+  }
+
+  function playInvite(invitation: Invitation) {
+    const config: GameOptions = invitation.mode === 'brainrot' ? { casual: 'brainrot', seed: invitation.seed }
+      : invitation.mode === 'asmr' ? { casual: 'asmr' } : invitation.mode === 'classic' ? invitation.classic
+      : invitation.mode === 'challenge' || invitation.mode === 'daily' ? invitation.challenge : workshopOptions
+    dismissInvite()
+    change('game', true, config)
+    setPlayingInvite(invitation)
+  }
+
+  const completed = mode === 'results' ? session.current?.resultInvitation : undefined
+  const match = mode === 'results' ? session.current?.recordingInfo.match : undefined
+  useEffect(() => {
+    if (!match || recentMatch.current === match || completed?.target === undefined) return
+    recentMatch.current = match
+    rememberRun({ mode: completed.mode, score: completed.target, target: playingInvite?.target, at: Date.now() })
+  }, [completed, match, playingInvite])
+
   const workshop = score.workshop
   const casual = score.casual
   const challenge = score.challenge
@@ -389,7 +429,7 @@ export function App() {
       <button className="quiet-button" onClick={() => location.reload()}>Reload page</button>
     </section> : mode === 'menu' && hub ? HubPanel ? <HubPanel key={hub} hub={hub} session={session.current} profile={profile}
       back={() => { setHub(undefined); requestAnimationFrame(() => playButton.current?.focus()) }}
-      start={config => change('game', true, config)} setProfile={updateProfile} clear={() => updateProfile(freshProfile())}
+      start={config => change('game', true, config)} setProfile={updateProfile} clear={() => { clearRecentRuns(); updateProfile(freshProfile()) }}
       presentation={presentation} changeSettings={changeSettings} appTools={hub === 'settings' ? <>
         <PwaControls app={pwa} />
         {storageFailed && <p role="status">This browser couldn’t save some changes. Export a backup to keep your progress.</p>}
@@ -409,6 +449,27 @@ export function App() {
           <h1>GROUT<span>.IO</span></h1>
           <div className="tagline">Grout Bhar Denge!</div>
 
+          {incoming && 'invitation' in incoming ? <section className="shared-entry" aria-label="Shared game">
+            {(() => {
+              const invite = incoming.invitation
+              const task = invite.mode === 'daily' || invite.mode === 'challenge' ? challenges[invite.challenge.challenge] : undefined
+              const title = task?.name ?? (invite.mode === 'brainrot' ? 'Brainrot' : invite.mode === 'asmr' ? 'Grout ASMR'
+                : invite.mode === 'classic' ? 'Classic' : 'Sandbox')
+              return <>
+                <h2>{invite.mode === 'daily' ? 'Daily · ' : ''}{title}</h2>
+                {invite.caption && <p>{invite.caption}</p>}
+                {task && <p>{task.objective}</p>}
+                {invite.mode === 'classic' && <p>{invite.classic.seconds}s · {invite.classic.bots} AI rivals · {difficulties[invite.classic.difficulty ?? 'standard'].label}</p>}
+                {invite.mode === 'daily' && <p>{invite.challenge.day} UTC</p>}
+                {invite.target !== undefined && <p>Shared target{invite.name && ` from ${invite.name}`} <strong>{targetLabel(invite.mode, invite.target)}</strong> <small>Self-reported</small></p>}
+                <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => playInvite(invite)}>
+                  {load === 'ready' ? 'Play shared game' : 'Loading the arena'} <Icon name="arrow" />
+                </button>
+              </>
+            })()}
+            <button className="quiet-button" onClick={dismissInvite}>Main menu</button>
+          </section> : <>
+          {incoming && 'error' in incoming && <p role="status" className="invite-error">{incoming.error}</p>}
           <button ref={playButton} className="action play" disabled={load !== 'ready'} onClick={() => change('game', true, { casual: 'brainrot' })}>
             {load === 'ready' ? 'Play Brainrot' : 'Loading the arena'} <Icon name="arrow" />
           </button>
@@ -442,9 +503,19 @@ export function App() {
             <button disabled={load !== 'ready'} onClick={() => setHub('cosmetics')}>Wardrobe</button>
             <button onClick={() => setHub('stats')}>Records</button>
             <button onClick={() => setGalleryOpen(true)}>Clips</button>
+            <button aria-expanded={shareMenu} onClick={() => setShareMenu(value => !value)}>Share</button>
             <button onClick={() => setHub('settings')}>Settings</button>
             {(pwa.canInstall || pwa.waiting) && <button onClick={() => setHub('settings')}>{pwa.waiting ? 'Update ready' : 'Install'}</button>}
           </nav>
+          {shareMenu && <div className="menu-share">
+            <label>Link to <select value={shareMode} onChange={event => setShareMode(event.target.value as typeof shareMode)}>
+              <option value="game">GROUT.IO</option><option value="brainrot">Brainrot</option><option value="classic">Classic</option>
+              <option value="asmr">Grout ASMR</option><option value="sandbox">Sandbox</option>
+            </select></label>
+            <InviteActions key={shareMode} invitation={shareMode === 'game' ? undefined
+              : shareMode === 'classic' ? { mode: shareMode, classic: options } : { mode: shareMode }}>Copy link</InviteActions>
+          </div>}
+          </>}
         </div>
 
       </section>
@@ -558,8 +629,14 @@ export function App() {
     <dialog ref={resultDialog} className="result-menu" onCancel={event => event.preventDefault()} aria-labelledby="result-title">
       {mode === 'results' && (casual ? <CasualResults score={score} name={profile.name}
         replay={() => change('game', true)} menu={() => change('menu', true)} /> : challenge
-        ? <ChallengeResults score={score} name={profile.name} retry={() => change('game', true)} menu={() => change('menu', true)} />
+        ? <ChallengeResults score={score} name={profile.name} best={(challenge.day ? profile.daily[dailyKey(challenge.day)] : profile.best[challenge.id])?.score} retry={() => change('game', true)} menu={() => change('menu', true)} />
         : <MatchResults score={score} name={profile.name} replay={() => change('game', true)} menu={() => change('menu', true)} />)}
+      {completed && playingInvite?.target !== undefined && completed.target !== undefined && <p className="shared-result">
+        {completed.target > playingInvite.target ? 'You beat the shared target.' : completed.target === playingInvite.target
+          ? 'You matched the shared target.' : 'The shared target is still ahead.'}{' '}
+        {targetLabel(completed.mode, completed.target)} vs {targetLabel(completed.mode, playingInvite.target)} (self-reported).
+      </p>}
+      {completed && <FriendInvite invitation={completed} name={profile.name} />}
       {mode === 'results' && draftClip && <button className="quiet-button" onClick={() => setGalleryOpen(true)}>Review recording</button>}
     </dialog>
     {galleryOpen && <Suspense fallback={null}><MediaGallery draft={draftClip} close={() => setGalleryOpen(false)} /></Suspense>}

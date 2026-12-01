@@ -48,6 +48,7 @@ test('share rejection leaves a usable image and a copyable link', async ({ page 
     })
   })
   await page.goto('./?play=asmr')
+  await page.getByRole('button', { name: 'Play shared game' }).click()
   await page.getByRole('button', { name: 'Finish session' }).click()
   await page.getByRole('button', { name: 'Share image' }).click()
   await expect(page.getByText('Sharing is unavailable here')).toBeVisible()
@@ -66,6 +67,7 @@ test('backgrounding freezes a run and suspends audio until a resume gesture', as
     AudioContext.prototype.suspend = function () { track(); return suspend.call(this) }
   })
   await page.goto('./?play=brainrot')
+  await page.getByRole('button', { name: 'Play shared game' }).click()
   const pause = page.getByRole('button', { name: 'Pause', exact: true })
   await expect(pause).toBeVisible()
   await pause.click()
@@ -108,6 +110,7 @@ test.describe('safe areas', () => {
     const emulation = await page.context().newCDPSession(page)
     await emulation.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 20, left: 40, right: 50, bottom: 24 } })
     await page.goto('./?play=brainrot')
+    await page.getByRole('button', { name: 'Play shared game' }).click()
     const move = (await page.getByRole('group', { name: 'Move and aim' }).boundingBox())!
     const spray = (await page.getByRole('button', { name: 'Hold to spray' }).boundingBox())!
     const pause = (await page.getByRole('button', { name: 'Pause', exact: true }).boundingBox())!

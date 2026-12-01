@@ -122,7 +122,7 @@ export class HighlightLog {
         : h.kind === 'world-action' && h.world === 'baraat' ? 'This wedding was not prepared for grout.'
         : captions[h.spotlight] ?? (h.power ? powers[h.power].name : destruction ? 'Bhai, road banani thi.' : 'Peak Mistri Gameplay')
       const moment: Moment = { ...h, id: `${this.match}:${++this.serial}`, match: this.match, gameMode: this.mode,
-        camera, player: { x, y, z }, significance: strength, score: game.brainrot?.points ?? game.challenge?.result.score ?? game.percent(1),
+        camera, player: { x, y, z }, significance: strength, score: game.brainrot?.points ?? game.challenge?.result.score ?? game.restoration?.complete ?? game.percent(1),
         caption, framing: destruction || h.world ? 'fit' : 'player', grouped: 1 }
       this.latest.set(key, moment)
       this.moments.push(moment)

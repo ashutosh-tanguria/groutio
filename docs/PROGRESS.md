@@ -168,3 +168,9 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - Added bounded local clip storage, gallery playback and management, result review, and Reel Creator with vertical, square and landscape composition. Recorded player projection supports subject-centered reframing. Export preserves audio when supported.
 - Production build/typecheck passed. Focused Chromium verified capture, gallery and actual offline vertical export with cancel/retry. Independently decoded the 540 × 960 reel, its caption and non-silent audio. The Phase 7A full Chromium run passed 30 of 31 scenarios. The post-rotation mobile pause tap timed out once and passed on its focused rerun.
 - Next checkpoint adds versioned invitations, recipient score comparisons, recent local results and mode-specific result cards. Alternate cameras and time effects remain open.
+
+## Phase 7C friend challenges and cards
+
+- Added versioned links, explicit play after arrival, seeded setups, local target comparisons, recent results and copy/native sharing fallbacks. Added four result-card themes using actual game data and ASMR start/end frames.
+- Production build passed. Chromium verified link validation, shared ASMR comparison and card export, seeded Brainrot replay, challenge entry and existing compatibility flows. Focused unit assertions cover URL round-trips, limits and invalid input.
+- Next checkpoint packages scripted launch footage, static readiness, playtest instructions and production performance evidence.

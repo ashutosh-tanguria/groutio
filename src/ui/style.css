@@ -912,3 +912,15 @@ select:focus-visible, summary:focus-visible { outline: 3px solid #299981; outlin
   .reel-preview canvas { max-height: 34dvh; }
   .media-gallery button { min-height: 42px; }
 }
+
+.shared-entry { display: grid; gap: 9px; max-width: 390px; }
+.shared-entry h2, .shared-entry p, .invite-error { margin: 0 0 4px; }
+.shared-entry .quiet-button { justify-self: start; }
+.shared-entry small { display: block; color: #c9e3d4; }
+.invite-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.invite-actions input { width: 100%; }
+.menu-share { display: grid; gap: 6px; margin-top: 8px; }
+.result-invite { margin: 8px 0; }
+.result-invite summary { cursor: pointer; }
+.shared-result { margin: 8px 0; }
+.result-invite > label { display: block; margin-top: 7px; }

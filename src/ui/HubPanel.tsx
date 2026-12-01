@@ -6,6 +6,8 @@ import { achievementNames, cosmeticIds, cosmetics, dailyKey, profileRank, unlock
 import type { Session } from '../game/session'
 import { PresentationControls, type Hub } from './PhaseFour'
 import type { Presentation } from '../game/presentation'
+import { recentRuns, targetLabel } from '../game/invitation'
+import { InviteActions } from './InviteActions'
 
 const headings: Record<Hub, string> = {
   challenges: 'Challenges', daily: 'Daily Challenge', cosmetics: 'Mistri wardrobe', stats: 'Mistri records', settings: 'Settings',
@@ -40,6 +42,7 @@ export default function HubPanel({ hub, profile, session, back, start, setProfil
   const personal = hub === 'daily' ? profile.daily[dailyKey(daily.day!)] : profile.best[chosen]
   const favorite = [...powerIds].sort((a, b) => (profile.powers[b] ?? 0) - (profile.powers[a] ?? 0))[0]
   const rank = profileRank(profile)
+  const recent = hub === 'stats' ? recentRuns() : []
   return <section className={`hub hub-${hub}`} aria-labelledby="hub-title">
     <div className="hub-header"><button className="quiet-button" onClick={back}><span aria-hidden="true">←</span> Back</button><h2 id="hub-title">{headings[hub]}</h2></div>
     {(hub === 'challenges' || hub === 'daily') && <>
@@ -57,6 +60,8 @@ export default function HubPanel({ hub, profile, session, back, start, setProfil
         <button className="action" onClick={() => start(hub === 'daily' ? dailyChallenge() : { challenge: chosen, seed: 89173 + challengeIds.indexOf(chosen) * 193 })}>
           Start {hub === 'daily' ? 'daily' : 'challenge'} <span aria-hidden="true">→</span>
         </button>
+        <InviteActions key={selected + (daily.day ?? '')} invitation={hub === 'daily' ? { mode: 'daily', challenge: daily }
+          : { mode: 'challenge', challenge: { challenge: chosen, seed: 89173 + challengeIds.indexOf(chosen) * 193 } }}>Copy challenge link</InviteActions>
       </div>
       {hub === 'daily' && Object.keys(profile.daily).length > 0 && <details>
         <summary>Recent daily results</summary>
@@ -93,6 +98,12 @@ export default function HubPanel({ hub, profile, session, back, start, setProfil
             <div key={label}><dt>{label}</dt><dd>{val}</dd></div>)}
         </dl>
       </div>
+      {!!recent.length && <details><summary>Recent local results</summary>
+        <ul className="records-list">{recent.map((run, index) => <li key={index}>
+          <b>{run.mode} · {targetLabel(run.mode, run.score)}</b>
+          <span>{new Date(run.at).toLocaleDateString()}{run.target !== undefined && ` · Shared target ${targetLabel(run.mode, run.target)} (self-reported)`}</span>
+        </li>)}</ul>
+      </details>}
       <details><summary>Achievements</summary><ul className="records-list">{Object.entries(achievementNames).map(([id, [title, info]]) => <li key={id}>
         <b>{profile.achievements.some(value => value === id) ? '✦ ' : '◇ '}{title}</b><span>{info}</span></li>)}</ul></details>
       <details><summary>Secret clues · {profile.secrets.length}/{secretIds.length}</summary>

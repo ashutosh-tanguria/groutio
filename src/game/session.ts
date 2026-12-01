@@ -15,10 +15,13 @@ import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool
 import { Simulation, type GameEvent } from './core/simulation'
 import { Controls } from './input/controls'
 import { GameScene } from './render/scene'
+import type { Invitation } from './invitation'
 
 export type Mode = 'menu' | 'game' | 'paused' | 'results'
 export interface Score {
   phase: Phase
+  highlight?: string
+  restorationImages?: { before: HTMLCanvasElement; after?: HTMLCanvasElement }
   standings: Standing[]
   remaining: number
   countdown: number
@@ -85,6 +88,19 @@ export class Session {
   private last = 0
   private lastReport = 0
   private seed = 93103
+  private activeSeed = 0
+  private restorationImages?: Score['restorationImages']
+  get resultInvitation(): Invitation | undefined {
+    const game = this.game
+    const options = this.options
+    if (game.phase !== 'results') return
+    if (game.brainrot) return { mode: 'brainrot', seed: this.activeSeed, target: game.brainrot.points }
+    if (game.casual === 'asmr') return { mode: 'asmr', target: game.restoration?.complete }
+    if (options && 'challenge' in options && game.challenge) return { mode: options.day ? 'daily' : 'challenge',
+      challenge: options, target: Math.round(game.challenge.result.score) }
+    if (options && 'seconds' in options && game.classic) return { mode: 'classic',
+      classic: { ...options, seed: this.activeSeed }, target: Math.round(game.percent(1) * 100) }
+  }
   private casualSeed = Math.floor(Math.random() * 0x100000000)
   private aura = true
   private nextAura = 0
@@ -180,6 +196,7 @@ export class Session {
       this.coachStep = 0
       this.subtitles = new SubtitleGate()
       this.nextHighlight = 0
+      this.restorationImages = undefined
       this.nextAura = this.nextVibration = 0
       if (options !== undefined) this.options = options
       const current = mode === 'game' ? this.options : null
@@ -196,8 +213,8 @@ export class Session {
         this.workshopTool = spec?.tools?.[0] ?? 'grout'
         this.workshopView = 'isometric'
       }
-      this.game = new Simulation(casual ? casual.seed ?? this.casualSeed++ : challenge ? challenge.seed : classic ? this.seed++ : 93103,
-        classic, workshop, challenge || undefined, casual?.casual)
+      this.activeSeed = (casual ? casual.seed ?? this.casualSeed++ : challenge ? challenge.seed : classic ? classic.seed ?? this.seed++ : 93103) >>> 0
+      this.game = new Simulation(this.activeSeed, classic, workshop, challenge || undefined, casual?.casual)
       this.match = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
       this.moments = new HighlightLog(this.match, casual?.casual ?? (challenge ? 'challenge' : classic ? 'classic' : workshop ? 'sandbox' : 'practice'))
       this.alpha = 0
@@ -284,6 +301,8 @@ export class Session {
     const featured = project?.featured
     this.score({
       phase: this.game.phase, casual: this.game.casual,
+      highlight: this.moments.moments.find(moment => moment.significance >= 4)?.caption,
+      restorationImages: this.game.phase === 'results' ? this.restorationImages : undefined,
       brainrot: brainrot && { points: brainrot.points, actions: brainrot.actions, variety: brainrot.variety },
       restoration: project && featured && { featured: featured.id, hits: featured.strokes.length,
         total: project.sites.length, complete: project.complete, strokes: project.strokes, color: project.color },
@@ -307,9 +326,9 @@ export class Session {
   }
 
   private feedback(events: GameEvent[]) {
-    if (events.length && this.highlightSuggestions) {
+    if (events.length) {
       const moment = this.moments.add(this.game, events, this.game.sandbox ? this.workshopView : 'isometric')
-      if (moment && this.game.time >= this.nextHighlight && this.game.casual !== 'asmr') {
+      if (moment && this.highlightSuggestions && this.game.time >= this.nextHighlight && this.game.casual !== 'asmr') {
         this.nextHighlight = this.game.time + 8
         this.onHighlight(moment)
       }
@@ -390,6 +409,16 @@ export class Session {
 
   get highlightEvents(): readonly Moment[] { return this.moments.moments }
 
+  private restorationImage() {
+    const source = this.scene.canvas
+    const thumbnail = document.createElement('canvas')
+    const scale = Math.min(1, 480 / Math.max(source.width, source.height))
+    thumbnail.width = Math.max(1, Math.round(source.width * scale))
+    thumbnail.height = Math.max(1, Math.round(source.height * scale))
+    thumbnail.getContext('2d')?.drawImage(source, 0, 0, thumbnail.width, thumbnail.height)
+    return thumbnail
+  }
+
   private readonly scheduleFrame = () => {
     if (this.ready && !this.frame && !document.hidden && !this.graphicsLost) this.frame = requestAnimationFrame(this.tick)
   }
@@ -416,6 +445,10 @@ export class Session {
         }
       })
       if (this.game.phase === 'results') {
+        if (this.restorationImages && this.game.restoration?.complete) {
+          this.scene.render(this.game, 1, delta, elapsed, this.motion ? 0 : this.game.time, 'game', this.zoom, this.workshopView)
+          this.restorationImages.after = this.restorationImage()
+        }
         this.flushRecord()
         this.activate('results')
         this.alpha = 1
@@ -431,6 +464,9 @@ export class Session {
     this.scene.render(this.game, this.alpha, delta, elapsed,
       this.motion ? 0 : this.mode === 'menu' ? now / 1000 : this.game.time, this.mode, this.zoom,
       this.game.sandbox ? this.workshopView : 'isometric')
+    if (this.mode === 'game' && this.game.casual === 'asmr' && !this.restorationImages) {
+      this.restorationImages = { before: this.restorationImage() }
+    }
     if (this.mode === 'game') this.capture?.frame(this.scene.canvas, now, () => this.scene.screenPoint(this.game.workers[0]), this.game.time)
     if (this.mode !== 'paused') this.scheduleFrame()
   }

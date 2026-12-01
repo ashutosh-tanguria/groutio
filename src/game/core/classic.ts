@@ -6,7 +6,7 @@ export const RIVAL_COUNTS = [1, 3, 5, 9, 15] as const
 export const DEFAULT_CLASSIC: Required<Pick<ClassicOptions, 'seconds' | 'bots' | 'difficulty'>> = { seconds: 180, bots: 5, difficulty: 'standard' }
 export const COUNTDOWN = 3
 
-export interface ClassicOptions { seconds: number; bots: number; difficulty?: Difficulty; events?: boolean; botPowers?: boolean }
+export interface ClassicOptions { seed?: number; seconds: number; bots: number; difficulty?: Difficulty; events?: boolean; botPowers?: boolean }
 export type Phase = 'practice' | 'sandbox' | 'countdown' | 'playing' | 'results'
 
 export const crews = [

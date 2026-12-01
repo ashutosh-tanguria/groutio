@@ -28,3 +28,19 @@ Clips the player saves live in IndexedDB database `grout.media`, separate from c
 Reel Creator plays the recorded pixels into a new canvas at 540 × 960, 720 × 720 or 960 × 540. Fit, centered crop, manual pan and recorded player coordinates use the same composition in preview and export. Captions and the optional wordmark are rendered locally. Exports run in real time with one encoder and optional audio routed directly from the source file. Backgrounding, cancellation and closing the editor stop the export. Filename extensions reflect the chosen container.
 
 Chromium played an independently exported 540 × 960 WebM with burnt-in caption and 48 kHz Opus. The 2.417-second sample decoded into 74 frames with a 52 ms maximum inter-frame gap and non-silent audio. Chromium also verified result-to-gallery handoff, quota error recovery, rename, offline reload and export, cancellation, retry and deletion. Video playback and reframing use captured footage. Simulation replay, alternate camera angles and time effects are open.
+
+## Shareable URL specification
+
+Mode links use the game’s base path and query `?v=1&mode=…`. The bare base opens the normal title. Opening a link displays the mode or objective and a Play button. Installed shortcuts retain their one-tap behavior.
+
+| Mode | Fields |
+|---|---|
+| `brainrot` | Optional unsigned 32-bit `seed`. The recipient gets the same seeded setup and power offer. Inputs change the outcome. |
+| `classic` | Optional `seed`, `time` (a menu round length), `bots` (a menu rival count) and `difficulty`. |
+| `sandbox`, `asmr` | Default workshop or restoration session. |
+| `challenge` | Known `id` and optional `seed`. Unseeded links use the normal challenge setup. |
+| `daily` | Optional UTC `day`. The challenge and seed derive from that day. |
+
+Friend links can add a self-reported integer `target`, an optional 24-character `name` and an optional 80-character `caption`. Classic uses hundredths of a percentage point of territory, ASMR uses projects restored, and Brainrot and challenges use points. Classic and Brainrot targets require a seed. Malformed parameters, duplicates and incompatible versions leave the main game accessible. The share interface offers a same-setup link without a score, a copy fallback and native sharing where supported. Names are opt-in. Links contain no save payload or clip.
+
+The last 12 completed results and any compared target stay in `grout.recent`. Records are local, and profile reset clears this history. The career’s existing bests still work. Square and portrait cards use recorded statistics and mode palettes. ASMR cards can include captured start and end gameplay images.

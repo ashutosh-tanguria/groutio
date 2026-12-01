@@ -1,6 +1,6 @@
 import { groutColors, restorationTypes, type GroutColor } from '../game/core/restoration'
 import type { Score, Session } from '../game/session'
-import { ShareResults } from './PhaseFour'
+import { casualResultTitle, ShareResults } from './PhaseFour'
 
 export function CasualClock({ score }: { score: Score }) {
   if (!score.brainrot) return null
@@ -40,8 +40,7 @@ export function RestorationHud({ score, session, show, toggle }: { score: Score;
 export function CasualResults({ score, name, replay, menu }: { score: Score; name: string; replay: () => void; menu: () => void }) {
   const chaos = score.brainrot
   const restored = score.restoration?.complete ?? 0
-  const title = chaos ? chaos.points >= 180 ? 'Grout Bhagwan' : chaos.points >= 55 ? 'Certified Jugaadu' : 'Chai Break Intern'
-    : restored ? 'Sukoon restored.' : 'A quiet chai break.'
+  const title = casualResultTitle(score)
   return <>
     <div className="result-rank">{chaos ? 'Brainrot · session complete' : 'Grout ASMR'}</div>
     <h2 id="result-title">{title}</h2>
