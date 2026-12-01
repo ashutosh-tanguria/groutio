@@ -209,3 +209,10 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - Closed the offline readiness race and kept rolling-save feedback visible during frame-rate warnings. Clean install, production build, 130 unit tests, 39 Chromium cases in the full invocation and the remaining two on focused reruns passed. All nine offline and recording cases passed on the follow-up build.
 - Browser smoke covered Chromium, Edge, Firefox and WebKit. The [audit](PHASE_8.md) includes timings, media, screenshots and known limits. [Release instructions and testing guides](RELEASE_CANDIDATE.md)
 - Physical phones, Instagram, native installation and sharing, thermals and volunteer playtests remain pending. The next decision belongs to the owner. [Multiplayer feasibility](MULTIPLAYER_FEASIBILITY.md)
+
+## Cloudflare Pages deployment readiness
+
+- Fixed offline installation on Pages by fetching the verified shell from the worker scope root. The update regression now exercises the `/index.html` redirect. Blob-based test playback verifies generated video under the existing CSP. See [deployment settings](DEPLOYMENT.md).
+- `npm ci`, `npm run build` (with typecheck), and `npm test -- --maxWorkers=1 --testTimeout=20000` passed on Node 22.22.1 with 130 unit tests. `playwright test -c playwright.preview.config.ts` ran all 41 scenarios. It passed 40 on the first run. The intermittent mobile pause tap after rotation passed twice against the same build on a fresh preview server.
+- Wrangler 4.169.1 served 28 static assets and matched all 23 offline pack digests for release `e617d1aa6398ca05dbd2`. MIME, cache, redirect, offline launch, linked challenge, and all four recording scenarios passed locally. The largest build file is 662,998 bytes. The largest local Git blob is 2,574,014 bytes. Tracked-file review found no ignored build output or credential-pattern matches.
+- Next, confirm the public HTTPS origin and configure `GROUT_PUBLIC_URL` before an authorized Pages deployment. Verify the actual edge responses, social crawler preview, and physical-device install, rotation and sharing.

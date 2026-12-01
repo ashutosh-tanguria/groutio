@@ -8,7 +8,9 @@ async function inspectVideo(page: Page, path: string, mime: string) {
   return page.evaluate(async ({ bytes, mime }) => {
     const video = document.createElement('video')
     video.muted = true
-    video.src = `data:${mime};base64,${bytes}`
+    const data = Uint8Array.from(atob(bytes), byte => byte.charCodeAt(0))
+    const url = URL.createObjectURL(new Blob([data], { type: mime }))
+    video.src = url
     try {
       await video.play()
       await new Promise<void>(resolve => video.requestVideoFrameCallback(() => resolve()))
@@ -21,7 +23,7 @@ async function inspectVideo(page: Page, path: string, mime: string) {
       const colors = new Set<number>()
       for (let i = 0; i < pixels.length; i += 4) colors.add(pixels[i] * 65536 + pixels[i + 1] * 256 + pixels[i + 2])
       return { duration: video.duration, width: video.videoWidth, height: video.videoHeight, colors: colors.size, advanced: video.currentTime > 0 }
-    } finally { video.pause(); video.removeAttribute('src'); video.load() }
+    } finally { video.pause(); video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url) }
   }, { bytes: (await readFile(path)).toString('base64'), mime })
 }
 

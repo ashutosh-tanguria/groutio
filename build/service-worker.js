@@ -6,8 +6,10 @@ const files = new Map(FILES.map(file => [new URL(file.path, scope).href, file]))
 let filling
 
 async function checkedFetch(url, file) {
+  // Static hosts such as Pages redirect index.html to the directory URL.
+  const requestURL = url === shell ? scope.href : url
   for (const cache of ['default', 'reload']) {
-    const response = await fetch(url, { cache, redirect: 'error' })
+    const response = await fetch(requestURL, { cache, redirect: 'error' })
     if (!response.ok) throw new Error('Missing ' + file.path)
     const reader = response.clone().body?.getReader()
     if (!reader) throw new Error('Empty ' + file.path)

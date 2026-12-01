@@ -92,7 +92,9 @@ test('failed updates preserve the current cache and wait for explicit activation
   let broken = false
   const types: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json', glb: 'model/gltf-binary', woff2: 'font/woff2' }
   const host = createServer((req, res) => {
-    const path = new URL(req.url ?? '/', 'http://localhost').pathname.replace(/^\//, '') || 'index.html'
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    if (url.pathname === '/index.html') { res.writeHead(308, { Location: '/' + url.search }).end(); return }
+    const path = url.pathname.slice(1) || 'index.html'
     if (broken && path === 'assets/mistri.glb') { res.end(Buffer.alloc(512 * 1024)); return }
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', types[path.split('.').at(-1)!] ?? 'application/octet-stream')
