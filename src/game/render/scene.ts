@@ -213,6 +213,11 @@ export class GameScene {
   private readonly camera = new T.OrthographicCamera()
   private readonly follow = new T.PerspectiveCamera(52, 1, .1, 105)
   private activeCamera: T.Camera = this.camera
+  private readonly projected = new T.Vector3()
+  screenPoint(actor: Worker) {
+    const point = this.projected.set(actor.x, actor.y + .85, actor.z).project(this.activeCamera)
+    return { x: (1 + point.x) / 2, y: (1 - point.y) / 2 }
+  }
   private readonly focus = new T.Vector3(13, 0, 12)
   private readonly cameraOffset = new T.Vector3(4.8, 18, 15.6)
   private readonly portraitOffset = new T.Vector3(4.8, 7.2, 15.6)

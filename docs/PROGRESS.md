@@ -17,7 +17,7 @@ Updated 1 December 2026.
 | 5C Game feel | Chromium verified | Camera, spray, sound mix, Classic tips and highlight metadata. |
 | 5D Casual modes | Chromium verified | Brainrot, ASMR, transformations and separate local scores. |
 | 6 Play Anywhere | Browser verified | Mobile controls, adaptive graphics, install and offline flows, save backups, WebGL recovery and sharing fallbacks. Physical-device checks remain open. |
-| 7 Recording | Planned | Prioritize physical-device and native sharing checks before starting optional recording. |
+| 7A Recording | Chromium verified | Optional manual and rolling canvas capture, ranked highlights and internal game audio. |
 
 ## Classic rules and implementation
 
@@ -156,3 +156,9 @@ The scripted Classic loop banked turf about three seconds after the countdown. S
 - The Phase 6C full Chromium regression passed 23 scenarios. Phase 6D passed production build/typecheck, 107 unit tests and 29 Chromium scenarios. Production smoke passed in Chromium, installed Edge, Firefox and WebKit. A nested production mount passed offline and under the proposed CSP. Dependency audit reported zero advisories.
 - Initial transfer measured 597,233 bytes through Play. The latest 15-rival Classic desktop sample averaged 59.6 FPS with 16.8 ms p95. Startup, heap, frame-time, graphics-tier and extended-session data are in [Phase 6](PHASE_6.md). The [screenshot sheet](verification/phase-6.jpg) records the inspected layouts.
 - Start Phase 7 from the local commit titled `Finish Play Anywhere production readiness`. First verify actual mid-range Android and iPhone installation, orientation and input, offline relaunch, and OS sharing. Physical Instagram, native sharing, thermals and independent playtesting remain open.
+
+## Phase 7A game capture
+
+- Added opt-in manual recording and independent rolling segments, canvas-only video, optional master-bus audio, adaptive safeguards and ranked game-event suggestions. Pause, visibility, restart and graphics loss finalize gameplay capture.
+- Production build/typecheck, 109 unit tests with one worker and two focused Chromium recording scenarios passed. Decoded real footage and non-silent game audio. Initial concurrent unit run hit two existing full-match timeouts and passed on retry.
+- [Phase 7](PHASE_7.md) records the capture architecture and browser coverage. Next checkpoint adds IndexedDB, result-to-clip actions and actual vertical reel export.

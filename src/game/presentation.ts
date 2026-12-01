@@ -9,6 +9,7 @@ export interface Presentation extends AudioMix {
   graphics: GraphicsQuality
   coaching: boolean
   aura: boolean
+  highlights: boolean
   muted: boolean
   zoom: number
 }
@@ -18,7 +19,7 @@ export const channels = [
   ['volume', 'Master volume'], ['music', 'Music'], ['effects', 'Effects'], ['dialogue', 'Dialogue'], ['ambient', 'Ambient'],
 ] as const
 export function defaultPresentation(): Presentation {
-  return { touch: { ...touchDefaults }, graphics: 'auto', coaching: true, aura: true, ...audioDefaults, muted: false, zoom: 1,
+  return { touch: { ...touchDefaults }, graphics: 'auto', coaching: true, aura: true, highlights: true, ...audioDefaults, muted: false, zoom: 1,
     reduced: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches, shake: true }
 }
 const bound = (value: unknown, fallback: number, min: number, max: number) =>
@@ -32,7 +33,7 @@ export function decodePresentation(raw: unknown): Presentation {
   const mix = { ...audioDefaults }
   for (const [key] of channels) mix[key] = bound(saved[key], mix[key], 0, 1)
   return { ...mix, touch: decodeTouch(saved.touch), graphics: graphicsQuality(saved.graphics), coaching: saved.coaching !== false,
-    aura: saved.aura !== false, reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced, shake: saved.shake !== false,
+    aura: saved.aura !== false, highlights: saved.highlights !== false, reduced: typeof saved.reduced === 'boolean' ? saved.reduced : defaults.reduced, shake: saved.shake !== false,
     muted: saved.muted === true, zoom: bound(saved.zoom, 1, 1 / 1.3, 1 / .8) }
 }
 

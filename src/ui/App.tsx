@@ -5,7 +5,7 @@ import { usePwa } from '../game/pwa/usePwa'
 import { PwaControls } from './PwaControls'
 import type { TouchSettings } from '../game/input/touchSettings'
 import { CasualClock, CasualResults, RestorationHud } from './CasualHud'
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import type { Session, GameOptions, Mode, Score } from '../game/session'
 import { DEFAULT_CLASSIC, RIVAL_COUNTS, ROUND_LENGTHS, tools, type ClassicOptions } from '../game/core/classic'
 import { DEFAULT_SANDBOX, type CameraView, type SandboxOptions, type SandboxTool } from '../game/core/sandbox'
@@ -18,6 +18,10 @@ import { ChallengeHud, ChallengeResults, PresentationControls, type Hub } from '
 import { WorldHud } from './WorldHud'
 import { ChaosHud } from './ChaosHud'
 import { WorkshopHud, WorkshopSettings } from './WorkshopHud'
+
+import type { Moment } from '../game/feedback'
+
+const CapturePanel = lazy(() => import('./CapturePanel'))
 
 type HubComponent = typeof import('./HubPanel').default
 
@@ -144,6 +148,10 @@ export function App() {
   const session = useRef<Session | null>(null)
   const notification = useRef(0)
   const auraTimer = useRef(0)
+  const highlightTimer = useRef(0)
+  const [suggestion, setSuggestion] = useState<Moment>()
+  const [captureOpen, setCaptureOpen] = useState(false)
+  const [captureLoaded, setCaptureLoaded] = useState(false)
   const focusAfterAction = useRef(false)
   const playButton = useRef<HTMLButtonElement>(null)
   const [graphicsError, setGraphicsError] = useState('')
@@ -197,7 +205,9 @@ export function App() {
     session.current?.activate(next, reset, config)
     if (next !== 'paused') focusAfterAction.current = true
     setMode(next)
+    if (next !== 'game' || reset) setCaptureOpen(false)
     if (reset || next === 'menu') {
+      setSuggestion(undefined)
       setNotice('')
       setAura('')
       setShowProject(true)
@@ -241,6 +251,10 @@ export function App() {
       }, healthy => {
         setGraphicsLost(!healthy)
         if (!healthy && activeMode.current === 'game') change('paused')
+      }, moment => {
+        window.clearTimeout(highlightTimer.current)
+        setSuggestion(moment)
+        highlightTimer.current = window.setTimeout(() => setSuggestion(undefined), 4200)
       })
       session.current = current
       current.configurePresentation(presentationRef.current, profileRef.current.equipped)
@@ -258,6 +272,7 @@ export function App() {
       active = false
       window.clearTimeout(notification.current)
       window.clearTimeout(auraTimer.current)
+      window.clearTimeout(highlightTimer.current)
       current?.dispose()
       if (session.current === current) session.current = null
     }
@@ -434,6 +449,10 @@ export function App() {
           <Entrants entries={[...score.standings].sort((a, b) => a.id - b.id)} />
         </div>}
         <div className="hud-actions">
+          <button className="icon-button capture-toggle" aria-label="Recording controls" title="Recording controls" onClick={() => {
+            setCaptureLoaded(true)
+            setCaptureOpen(value => !value)
+          }}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="3.5" fill="currentColor" /></svg></button>
           <button className="icon-button sound-toggle" aria-label={muted ? 'Unmute sound' : 'Mute sound'} onClick={toggleSound}><Icon name={muted ? 'muted' : 'sound'} /></button>
           <button className="icon-button" aria-label="Pause" onClick={() => change('paused')}><Icon name="pause" /></button>
         </div>
@@ -490,6 +509,9 @@ export function App() {
       </aside>}
       {mode === 'game' && session.current && <TouchControls settings={presentation.touch} session={session.current} calm={casual === 'asmr'} rocket={score.chaos?.active === 'rocket'} dash={workshop && workshopView === 'free' ? 1 : score.dash} workshop={workshop ? workshopTool : undefined} />}
     </>}
+    {captureLoaded && session.current ? <Suspense fallback={null}><CapturePanel session={session.current} mode={mode}
+      open={captureOpen} close={() => setCaptureOpen(false)} suggestion={suggestion} /></Suspense>
+      : suggestion && mode === 'game' && <div className="highlight-toast" role="status">{suggestion.caption} · Highlight detected</div>}
     <dialog ref={dialog} className="pause-menu" onCancel={event => event.preventDefault()} aria-labelledby="pause-title">
       {mode === 'paused' && <>
         <div className="location"><Icon name="pin" /> GROUT NAGAR</div>

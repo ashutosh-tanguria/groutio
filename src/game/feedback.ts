@@ -1,6 +1,8 @@
 import type { Simulation, GameEvent } from './core/simulation'
 import type { ChallengeId } from './core/challenges'
-import type { PowerId } from './core/powers'
+import { powers, type PowerId } from './core/powers'
+import { restorationTypes } from './core/restoration'
+import type { CameraView } from './core/sandbox'
 
 export class SubtitleGate {
   private until = 0
@@ -43,15 +45,96 @@ export function highlight(game: Simulation, event: GameEvent): Highlight | undef
     case 'shove': spotlight = world === 'stampede' ? 'buffalo-collision' : 'prop-impact'; break
     case 'finish': {
       const [first, second] = game.standings()
-      if (game.classic && !game.challenge && first?.id === 1 && second && first.cells - second.cells <= 3) spotlight = 'close-victory'
+      if (game.classic && !game.challenge && first?.id === 1 && second) {
+        if (game.peakDeficit >= 5 && game.leadSince > game.time - 5) spotlight = 'comeback'
+        else if (first.cells - second.cells <= 3 || game.leadSince > game.time - 3) spotlight = 'close-victory'
+      }
       break
     }
     case 'transform': spotlight = 'object-transformation'; break
     case 'reaction': spotlight = 'npc-reaction'; break
-    case 'smash': case 'break': case 'secret': case 'empty': break
+    case 'smash': case 'break':
+      if (game.workers[0].chaos.active?.id === 'loader') spotlight = 'loader-demolition'
+      break
+    case 'secret': case 'empty': break
     default: return
   }
   return { ...event, world, seconds: game.time, spotlight, concurrent, challenge: game.challenge?.id, mode: game.casual }
+}
+
+const captions: Record<string, string> = {
+  'massive-capture': 'Bhai, ek gali boli thi.',
+  'close-victory': 'Jeet gayi. Saans ab le sakte hain.',
+  comeback: 'Last minute jugaad.',
+  transformation: 'Pothole ek tha. Mistri ka size dekho.',
+  'power-combination': 'Absolute Grout Cinema',
+  'buffalo-collision': 'Bhains ne right of way le liya.',
+  'boss-defeat': 'Thekedaar ka final bill clear.',
+  'player-trail-lost': 'Aaj ki dihaadi gayi.',
+  'loader-demolition': 'Ek deewar boli thi, bhai.',
+}
+
+export type Moment = Highlight & {
+  id: string
+  match: string
+  gameMode: string
+  player: { x: number; y: number; z: number }
+  camera: CameraView
+  significance: number
+  score: number
+  caption: string
+  framing: 'fit' | 'player'
+  grouped: number
+}
+
+export class HighlightLog {
+  readonly moments: Moment[] = []
+  private latest = new Map<string, Moment>()
+  private serial = 0
+
+  constructor(private match: string, readonly mode: string) {}
+
+  add(game: Simulation, events: GameEvent[], camera: CameraView) {
+    let best: Moment | undefined
+    for (const event of events) {
+      const h = highlight(game, event)
+      if (!h) continue
+      const destruction = h.kind === 'break' || h.kind === 'smash' || h.spotlight === 'loader-demolition'
+      const strength = destruction ? h.other === 1 || h.spotlight === 'loader-demolition' ? 5 : 2 : h.kind === 'transform' || h.kind === 'power' ? 5
+        : h.spotlight === 'massive-capture' ? (h.value ?? 0) >= 18 ? 7 : 4
+        : h.spotlight === 'comeback' || h.spotlight === 'close-victory' ? 8
+        : h.spotlight === 'boss-defeat' || h.spotlight === 'buffalo-collision' ? 6
+        : h.kind === 'world-action' || h.kind === 'cut' ? 4 : 0
+      if (!strength) continue
+      const key = destruction ? 'destruction' : [h.spotlight, h.power, h.restoration, h.world].join('/')
+      const previous = this.latest.get(key)
+      if (previous && h.seconds - previous.seconds < 5) {
+        previous.grouped++
+        if (destruction && previous.grouped === 3) {
+          previous.significance = Math.max(5, previous.significance)
+          best = previous
+        }
+        continue
+      }
+      const { x, y, z } = game.workers[0]
+      const caption = h.restoration ? h.restoration === 'heart' ? 'Dil toota? Grout bhar denge.'
+        : h.restoration === 'marksheet' ? 'I repaired my CGPA with grout.' : restorationTypes[h.restoration].line
+        : h.kind === 'world-action' && h.world === 'baraat' ? 'This wedding was not prepared for grout.'
+        : captions[h.spotlight] ?? (h.power ? powers[h.power].name : destruction ? 'Bhai, road banani thi.' : 'Peak Mistri Gameplay')
+      const moment: Moment = { ...h, id: `${this.match}:${++this.serial}`, match: this.match, gameMode: this.mode,
+        camera, player: { x, y, z }, significance: strength, score: game.brainrot?.points ?? game.challenge?.result.score ?? game.percent(1),
+        caption, framing: destruction || h.world ? 'fit' : 'player', grouped: 1 }
+      this.latest.set(key, moment)
+      this.moments.push(moment)
+      if (strength >= 4 && (!best || strength > best.significance)) best = moment
+    }
+    for (const [key, value] of this.latest) if (game.time - value.seconds >= 5) this.latest.delete(key)
+    if (events.length) {
+      this.moments.sort((a, b) => b.significance - a.significance || b.seconds - a.seconds)
+      this.moments.length = Math.min(this.moments.length, 12)
+    }
+    return best
+  }
 }
 
 export const coachSteps = [

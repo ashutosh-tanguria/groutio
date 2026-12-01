@@ -18,6 +18,7 @@ export function PresentationControls({ value, update }: { value: Presentation; u
     <label><input type="checkbox" checked={value.reduced} onChange={event => update({ ...value, reduced: event.target.checked })} /> Reduced motion</label>
     <label><input type="checkbox" checked={value.coaching} onChange={event => update({ ...value, coaching: event.target.checked })} /> Classic play tips</label>
     <label><input type="checkbox" checked={value.aura} onChange={event => update({ ...value, aura: event.target.checked })} /> Aura captions</label>
+    <label><input type="checkbox" checked={value.highlights} onChange={event => update({ ...value, highlights: event.target.checked })} /> Highlight suggestions</label>
     <label><input type="checkbox" checked={value.shake} onChange={event => update({ ...value, shake: event.target.checked })} /> Screen shake</label>
   </fieldset>
     <details className="mobile-settings">

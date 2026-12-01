@@ -7,7 +7,7 @@ import { secrets, type SecretId } from './core/secrets'
 import type { AchievementId, CosmeticId, RunRecord } from './profile'
 import { worldEvents, type WorldEventId } from './core/worldEvents'
 import { powers, type PowerId } from './core/powers'
-import { auraCaption, coachSteps, highlight, progressCoach, SubtitleGate, type Highlight } from './feedback'
+import { auraCaption, coachSteps, HighlightLog, progressCoach, SubtitleGate, type Moment } from './feedback'
 import { GameAudio } from './audio'
 import { DEFAULT_CLASSIC, tools, type ClassicOptions, type Phase, type Standing } from './core/classic'
 import { FixedClock } from './core/clock'
@@ -96,19 +96,33 @@ export class Session {
   private coaching = true
   private coachStep = 0
   private subtitles = new SubtitleGate()
-  private readonly highlights: Highlight[] = []
+  private match = ''
+  private moments = new HighlightLog('', 'practice')
+  private highlightSuggestions = true
+  private nextHighlight = 0
+  private capture?: { frame: (canvas: HTMLCanvasElement, now: number, point: () => { x: number; y: number }, gameTime: number) => void; finish: () => void; cancel: () => void }
+  get recordingInfo() { return { match: this.match, mode: this.moments.mode } }
+  attachCapture(capture: NonNullable<Session['capture']>) {
+    if (this.mode !== 'game' || this.graphicsLost || this.capture) return false
+    this.capture = capture
+    return true
+  }
+  detachCapture(capture: NonNullable<Session['capture']>) {
+    if (this.capture === capture) this.capture = undefined
+  }
 
   constructor(host: HTMLElement, private readonly score: (value: Score) => void,
     private readonly notice: (text: string) => void, private readonly onFinish: () => void,
     private readonly onRecord: (record: RunRecord) => { record: string; earned: AchievementId[] },
     private readonly onDiscovery: (id: SecretId) => void, private readonly onCoachDone: () => void,
-    private readonly onAura: (line: string) => void, onGraphics: (healthy: boolean) => void) {
+    private readonly onAura: (line: string) => void, onGraphics: (healthy: boolean) => void, private readonly onHighlight: (moment: Moment) => void) {
     this.scene = new GameScene(host, openWebGL(), this.scheduleFrame, healthy => {
       this.graphicsLost = !healthy
       this.controls.reset()
       this.clock.reset()
       this.last = 0
       if (!healthy) {
+        this.capture?.finish()
         cancelAnimationFrame(this.frame)
         this.frame = 0
         this.audio.suspend()
@@ -125,12 +139,14 @@ export class Session {
       this.clock.reset()
       this.last = 0
       if (document.hidden) {
+        this.capture?.finish()
         cancelAnimationFrame(this.frame)
         this.frame = 0
         this.audio.suspend()
       } else this.scheduleFrame()
     }, { signal: this.lifecycle.signal })
     window.addEventListener('pagehide', event => {
+      this.capture?.finish()
       this.controls.reset()
       this.audio.suspend()
       if (!event.persisted) this.flushRecord()
@@ -149,6 +165,7 @@ export class Session {
 
   activate(mode: Mode, restart = false, options?: GameOptions) {
     const previous = this.mode
+    if (restart || mode !== 'game') this.capture?.finish()
     this.mode = mode
     this.controls.reset()
     this.clock.reset()
@@ -162,7 +179,7 @@ export class Session {
       this.earned = []
       this.coachStep = 0
       this.subtitles = new SubtitleGate()
-      this.highlights.length = 0
+      this.nextHighlight = 0
       this.nextAura = this.nextVibration = 0
       if (options !== undefined) this.options = options
       const current = mode === 'game' ? this.options : null
@@ -181,6 +198,8 @@ export class Session {
       }
       this.game = new Simulation(casual ? casual.seed ?? this.casualSeed++ : challenge ? challenge.seed : classic ? this.seed++ : 93103,
         classic, workshop, challenge || undefined, casual?.casual)
+      this.match = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+      this.moments = new HighlightLog(this.match, casual?.casual ?? (challenge ? 'challenge' : classic ? 'classic' : workshop ? 'sandbox' : 'practice'))
       this.alpha = 0
       if (previous === 'paused' || previous === 'results') this.scene.resetCamera()
       this.report()
@@ -202,6 +221,7 @@ export class Session {
     this.zoom = settings.zoom
     this.motion = settings.reduced
     this.aura = settings.aura
+    this.highlightSuggestions = settings.highlights
     this.scene.configure(settings.reduced, settings.shake, cosmetic, settings.graphics)
     this.audio.configure(settings)
     this.scheduleFrame()
@@ -251,6 +271,7 @@ export class Session {
     cancelAnimationFrame(this.frame)
     this.controls.dispose()
     this.scene.dispose()
+    this.capture?.cancel()
     this.audio.dispose()
   }
 
@@ -286,6 +307,13 @@ export class Session {
   }
 
   private feedback(events: GameEvent[]) {
+    if (events.length && this.highlightSuggestions) {
+      const moment = this.moments.add(this.game, events, this.game.sandbox ? this.workshopView : 'isometric')
+      if (moment && this.game.time >= this.nextHighlight && this.game.casual !== 'asmr') {
+        this.nextHighlight = this.game.time + 8
+        this.onHighlight(moment)
+      }
+    }
     let message = ''
     let priority = 0
     let aura = ''
@@ -296,11 +324,6 @@ export class Session {
     }
     for (const event of events) {
       this.scene.onEvent(event)
-      const moment = highlight(this.game, event)
-      if (moment) {
-        if (this.highlights.length >= 64) this.highlights.shift()
-        this.highlights.push(moment)
-      }
       if (event.kind === 'cut' && event.other === 1) {
         this.audio.play('hit')
         announce('Arre wah! Rival trail cut.', 3)
@@ -365,7 +388,7 @@ export class Session {
     }
   }
 
-  get highlightEvents(): readonly Highlight[] { return this.highlights }
+  get highlightEvents(): readonly Moment[] { return this.moments.moments }
 
   private readonly scheduleFrame = () => {
     if (this.ready && !this.frame && !document.hidden && !this.graphicsLost) this.frame = requestAnimationFrame(this.tick)
@@ -408,6 +431,7 @@ export class Session {
     this.scene.render(this.game, this.alpha, delta, elapsed,
       this.motion ? 0 : this.mode === 'menu' ? now / 1000 : this.game.time, this.mode, this.zoom,
       this.game.sandbox ? this.workshopView : 'isometric')
+    if (this.mode === 'game') this.capture?.frame(this.scene.canvas, now, () => this.scene.screenPoint(this.game.workers[0]), this.game.time)
     if (this.mode !== 'paused') this.scheduleFrame()
   }
 }

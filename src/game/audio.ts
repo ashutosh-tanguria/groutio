@@ -92,6 +92,26 @@ export class GameAudio {
     } catch { /* gameplay and subtitles remain available without audio */ }
   }
 
+  captureOutput() {
+    this.unlock()
+    const context = this.context
+    const output = this.output
+    if (!context || !output) return
+    try {
+      const destination = context.createMediaStreamDestination()
+      const [track] = destination.stream.getAudioTracks()
+      if (!track) return
+      output.connect(destination)
+      let released = false
+      return { track, release: () => {
+        if (released) return
+        released = true
+        output.disconnect(destination)
+        track.stop()
+      } }
+    } catch { return }
+  }
+
   play(kind: keyof typeof cues, pan = 0) {
     const context = this.context
     const level = kind === 'dialogue' ? this.mix.dialogue : this.mix.effects
